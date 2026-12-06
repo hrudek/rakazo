@@ -82,7 +82,7 @@ import { enqueueSteeringContinuation, renewRunLease } from "../lifecycle/run-lif
 import { notifyRun } from "../lifecycle/run-notifications.js";
 import { publishNarrationBeforeAsk } from "../lifecycle/run-progress.js";
 import { refusal } from "../turn/tool-refusal.js";
-import { runTookRealtimeHandoff } from "./realtime-handoff.js";
+import { REALTIME_HANDOFF_ASKS_TOOLS, runTookRealtimeHandoff } from "./realtime-handoff.js";
 import { auditToolCall } from "./run-tool-audit.js";
 import type { ToolRequest } from "./run-tool-request.js";
 import { prepareScheduleUpdateApproval } from "./run-tool-request.js";
@@ -358,15 +358,16 @@ export async function gateToolCall(
           toolRequiresApproval(toolName, viaConnector, declaredReadOnlyFor(toolName)) ||
           (!viaConnector && outsideRunToolRequiresApproval(run.trigger, toolName)),
       ));
-  // A reviewed call still fails closed when its review errors, and keeps its approval key.
-  const gated = requiresApprovalByDefault || reviewOnly;
-  // In Ask and Auto these ask a person every time, whatever started the run.
-  // A realtime call model wrote this request, not the caller: whatever it changes, a person
-  // approves on screen, in every mode and over any allow rule.
+  // A realtime call model wrote this request, not the caller: whatever it changes, or any work
+  // it starts elsewhere, a person approves on screen, in every mode and over any allow rule.
+  const startsWork = REALTIME_HANDOFF_ASKS_TOOLS.has(name);
   const handoffRun =
-    (requiresApprovalByDefault || USER_COMPUTER_TOOLS.has(name)) &&
+    (requiresApprovalByDefault || startsWork || USER_COMPUTER_TOOLS.has(name)) &&
     (await runTookRealtimeHandoff(ctx));
-  const realtimeHandoff = handoffRun && requiresApprovalByDefault;
+  const realtimeHandoff = handoffRun && (requiresApprovalByDefault || startsWork);
+  // A reviewed call still fails closed when its review errors, and keeps its approval key.
+  const gated = requiresApprovalByDefault || reviewOnly || realtimeHandoff;
+  // In Ask and Auto these ask a person every time, whatever started the run.
   const mandatoryInAnyRun = paying || unattendedWatch || explicitApproval || realtimeHandoff;
   // Outside text may have asked for these, so an Always allow rule saved for calls the owner asked
   // for does not skip them; they still go through the approval mode.
@@ -453,7 +454,7 @@ export async function gateToolCall(
           (outsideScreenshot ||
             (name === "respond_agent_connection" &&
               (!ctx.source.ownerStartedRun || (await isRunTainted(ctx))))),
-        consequential: requiresApprovalByDefault,
+        consequential: requiresApprovalByDefault || realtimeHandoff,
         reviewOnly,
         checkerConfigured,
         newDestination: siteGate === "new",

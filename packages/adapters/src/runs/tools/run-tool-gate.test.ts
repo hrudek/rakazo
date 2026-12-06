@@ -45,12 +45,25 @@ const loginUse = {
 const tookMessages = (nonces: string[] = []) =>
   vi.fn(async () => nonces.map((clientNonce) => ({ clientNonce })));
 
+/** origin-0, origin-1, …: each run's source nonce and the run it came from in turn. */
+const delegationChain = (nonces: (string | null)[] = []) =>
+  vi.fn(async ({ where }: { where: { id: string } }) => {
+    const level = Number(where.id.replace("origin-", ""));
+    if (!(level < nonces.length)) return null;
+    return {
+      sourceMessage: { clientNonce: nonces[level] },
+      delegatedFromRunId: level + 1 < nonces.length ? `origin-${level + 1}` : null,
+    };
+  });
+
 function gate(options: {
   trigger?: string;
   tool?: string;
   callClientNonce?: string;
   /** Client nonces of messages the run took after it started: steering or card answers. */
   took?: string[];
+  /** Runs this one was delegated from, nearest first, by their source message's nonce. */
+  delegatedFrom?: (string | null)[];
   auto?: boolean;
   neverAsk?: boolean;
   rule?: "always_allow" | "deny";
@@ -83,10 +96,20 @@ function gate(options: {
   };
   const ctx = {
     deps: {
-      prisma: { message: { findMany: tookMessages(options.took) } },
+      prisma: {
+        message: { findMany: tookMessages(options.took) },
+        run: { findFirst: delegationChain(options.delegatedFrom) },
+        attempt: { count: async () => 1 },
+      },
       autoReview: async () => "pass",
     },
-    run: { id: "run-1", userId: "user-1", spaceId: "space-1", trigger: options.trigger ?? "user" },
+    run: {
+      id: "run-1",
+      userId: "user-1",
+      spaceId: "space-1",
+      trigger: options.trigger ?? "user",
+      delegatedFromRunId: options.delegatedFrom?.length ? "origin-0" : null,
+    },
     runId: "run-1",
     bot: { id: "bot-1", name: "Helper" },
     thread: { id: "thread-1" },
@@ -102,6 +125,7 @@ function gate(options: {
       effects: { consumedIds: new Set(), counts: new Map(), occurrences: [] },
     },
     trust: {
+      receivedOutsideMessage: async () => false,
       loadApprovalRules: async () =>
         options.rule ? [{ effect: options.rule, matchKind: "tool", matchValue: name }] : [],
       loadAutoReviewPreference: async () => ({
@@ -184,11 +208,38 @@ describe("gateToolCall: a realtime call's handoff", () => {
     },
   );
 
+  it.each([
+    ["a helper of a handoff run", [handoff]],
+    ["the run that reads a handoff helper's result", [null, handoff]],
+  ])("asks in Never ask in %s", async (_, delegatedFrom) => {
+    await gate({ tool: "forget_memory", neverAsk: true, delegatedFrom: [null, null] });
+    expect(
+      await gate({ tool: "forget_memory", neverAsk: true, delegatedFrom: delegatedFrom }),
+    ).toBe("asks the user");
+    expect(plans).toEqual(["allow", "ask"]);
+  });
+
+  it.each([
+    ["run_subagent", "asks the user"],
+    ["spawn_bot", "asks the user"],
+    ["schedule_create", "asks the user"],
+    // Asking first loads the routine for its card, and this one names none.
+    ["schedule_update", { result: { error: "routineId is required." } }],
+  ])(
+    "asks before %s starts work elsewhere, which needs no approval otherwise",
+    async (tool, asked) => {
+      await gate({ tool, neverAsk: true, callClientNonce: spoken });
+      expect(await gate({ tool, neverAsk: true, callClientNonce: handoff })).toEqual(asked);
+      expect(plans).toEqual(["allow", "ask"]);
+    },
+  );
+
   it("keeps a run a handoff run once it took one, looking it up once", async () => {
     const findMany = tookMessages([handoff]);
     const ctx = {
       deps: { prisma: { message: { findMany } } },
       runId: "run-1",
+      run: { spaceId: "space-1", delegatedFromRunId: null },
       source: { callClientNonce: null },
       state: {},
     };
@@ -197,7 +248,14 @@ describe("gateToolCall: a realtime call's handoff", () => {
     expect(await runTookRealtimeHandoff(ctx as never)).toBe(true);
     expect(findMany).toHaveBeenCalledTimes(1);
     expect(findMany.mock.calls[0]).toMatchObject([
-      { where: { OR: [{ runId: "run-1" }, { steeringMessages: { some: { runId: "run-1" } } }] } },
+      {
+        where: {
+          OR: [
+            { runId: { in: ["run-1"] } },
+            { steeringMessages: { some: { runId: { in: ["run-1"] } } } },
+          ],
+        },
+      },
     ]);
   });
 
