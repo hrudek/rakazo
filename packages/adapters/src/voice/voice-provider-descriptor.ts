@@ -16,6 +16,43 @@ export interface VoiceConnectionFields {
   sttModel?: string;
 }
 
+/** A function the realtime model may call, in the provider's session format. */
+export interface RealtimeTool {
+  type: "function";
+  name: string;
+  description: string;
+  parameters: unknown;
+}
+
+export interface RealtimeCallSession {
+  model: string;
+  /** The connection's saved voice; one the realtime models lack falls back to theirs. */
+  voice?: string;
+  instructions: string;
+  /** BCP-47 tag of the caller's language, a transcription hint. */
+  language?: string;
+  tools: RealtimeTool[];
+}
+
+export interface RealtimeClientSecret {
+  /** Short-lived and limited to one session; never the account key. */
+  clientSecret: string;
+  /** Unix seconds. */
+  expiresAt?: number;
+}
+
+/** Speech-to-speech calls the browser connects to the provider directly over WebRTC. */
+export interface RealtimeVoiceSupport {
+  defaultModel: string;
+  /** Where the browser posts its SDP offer, authorized by the client secret. */
+  callsUrl: string;
+  mintClientSecret(
+    apiKey: string,
+    session: RealtimeCallSession,
+    signal?: AbortSignal,
+  ): Promise<RealtimeClientSecret>;
+}
+
 /** One voice provider: everything the factory, the catalog Settings reads, and tests read about it. */
 export interface VoiceProviderDefinition {
   /** What Settings shows and what the connection form needs; the id is the registry key. */
@@ -36,5 +73,7 @@ export interface VoiceProviderDefinition {
   endpoint?(credential: string, operation: "synthesize" | "transcribe"): string | undefined;
   /** The unit this transcription model reliably reports and a deployment policy can price. */
   transcriptionUsageUnit?(model: string): VoiceUsage["unit"] | undefined;
+  /** Realtime calls; the catalog's `realtime` flag must be set with it. */
+  realtime?: RealtimeVoiceSupport;
   create(options: VoiceProviderOptions): VoiceProvider;
 }

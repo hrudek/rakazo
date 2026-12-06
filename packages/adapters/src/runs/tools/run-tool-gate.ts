@@ -311,7 +311,9 @@ export async function gateToolCall(
           : undefined;
   const pageUrl = typeof pageTarget === "string" ? normalizedHttpUrl(pageTarget) : undefined;
   const pageSite = pageUrl ? urlSite(pageUrl) : undefined;
-  const mode = approvalModeFromPreference(await ctx.trust.loadAutoReviewPreference());
+  const preferredMode = approvalModeFromPreference(await ctx.trust.loadAutoReviewPreference());
+  // Speech can be misheard or put in the bot's mouth, so a call never acts unasked.
+  const mode = ctx.source.voiceCall && preferredMode === "never" ? "ask" : preferredMode;
   // Only the approval model reads this, so only Auto looks for outside content here.
   const ownComputerActionReviewed = await ownComputerActionNeedsReview(name, args, {
     tainted: async () => mode === "auto" && (await isRunTainted(ctx)),

@@ -42,6 +42,7 @@ const loginUse = {
 
 function gate(options: {
   trigger?: string;
+  voiceCall?: boolean;
   neverAsk?: boolean;
   rule?: "always_allow" | "deny";
   asks?: boolean;
@@ -74,7 +75,7 @@ function gate(options: {
     bot: { id: "bot-1", name: "Helper" },
     thread: { id: "thread-1" },
     context: { signal: new AbortController().signal },
-    source: { ownerStartedRun: true },
+    source: { ownerStartedRun: true, voiceCall: Boolean(options.voiceCall) },
     tools: { connector: new Map(), connectedPlugins: [] },
     state: {
       tainted: false,
@@ -114,6 +115,12 @@ describe("gateToolCall: a login that asks first", () => {
     plans.length = 0;
     await gate({ neverAsk: true });
     expect(plans).toEqual(["allow"]);
+  });
+
+  it("asks on a voice call even in Never ask", async () => {
+    plans.length = 0;
+    expect(await gate({ neverAsk: true, voiceCall: true })).toBe("asks the user");
+    expect(plans).toEqual(["ask"]);
   });
 
   it("asks in a webhook run too, where the card expires if nobody answers", async () => {

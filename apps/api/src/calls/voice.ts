@@ -107,7 +107,8 @@ export function catalogEntry(provider: string) {
   return voiceCatalogEntry(provider);
 }
 
-export function toVoiceStatus(cred: { provider: string; voiceId: string } | null): VoiceStatus {
+type VoiceStatusRow = { provider: string; voiceId: string; realtimeModel?: string | null };
+export function toVoiceStatus(cred: VoiceStatusRow | null): VoiceStatus {
   const entry = cred ? catalogEntry(cred.provider) : undefined;
   return {
     configured: Boolean(cred),
@@ -115,6 +116,7 @@ export function toVoiceStatus(cred: { provider: string; voiceId: string } | null
     transcribe: Boolean(entry?.transcribe && cred),
     provider: cred?.provider ?? null,
     voiceId: cred?.voiceId ?? "",
+    ...(entry?.realtime && cred?.realtimeModel ? { realtime: true } : {}),
   };
 }
 
@@ -124,6 +126,7 @@ export function toVoiceCredential(row: {
   isDefault: boolean;
   voiceId: string;
   speechModel?: string | null;
+  realtimeModel?: string | null;
   server?: ReturnType<typeof openAiCompatibleVoiceServer>;
   /** False when the connection uses the account's model connection instead of a key. */
   hasKey?: boolean;
@@ -139,6 +142,7 @@ export function toVoiceCredential(row: {
     isDefault: row.isDefault,
     voiceId: row.voiceId,
     speechModel: row.speechModel ?? "",
+    realtimeModel: entry?.realtime ? (row.realtimeModel ?? "") : "",
     transcribe: Boolean(entry?.transcribe),
     endpoint: row.server?.endpoint ?? "",
     sttEndpoint: row.server?.sttEndpoint ?? "",
@@ -603,6 +607,7 @@ export async function persistVoiceCredential(
           isDefault: true,
           voiceId: selectedVoiceId,
           speechModel: speechModel ?? "",
+          realtimeModel: previousPreference?.realtimeModel ?? "",
           server,
         };
       },

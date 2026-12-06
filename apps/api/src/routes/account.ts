@@ -64,6 +64,7 @@ import { aiConsentStatus, allowAiConsent, declineAiConsent } from "../account/ai
 import { createAccessGrant, listAccessGrants, revokeAccessGrant } from "../auth/access-grants.js";
 import { requireAdmin } from "../auth/admins.js";
 import type { BillingService } from "../billing/billing.js";
+import { updateVoiceRealtimeModel } from "../calls/realtime-call.js";
 import {
   disconnectVoiceCredential,
   effectiveVoiceStatus,
@@ -707,6 +708,7 @@ export function accountRoutes(ctx: RouterContext) {
               isDefault: preference?.isDefault ?? false,
               voiceId: preference?.voiceId ?? "",
               speechModel: preference?.speechModel ?? "",
+              realtimeModel: preference?.realtimeModel ?? "",
               server: await voiceCredentialServer(deps, context.actor, row),
               ...(await voiceCredentialLink(deps, context.actor, row)),
             });
@@ -769,6 +771,11 @@ export function accountRoutes(ctx: RouterContext) {
           ...input,
           signal: context.signal,
         });
+        await preferencesChanged(context.actor.userId);
+        return credential;
+      }),
+      setRealtimeModel: authed.voice.setRealtimeModel.handler(async ({ context, input }) => {
+        const credential = await updateVoiceRealtimeModel(deps, context.actor, input);
         await preferencesChanged(context.actor.userId);
         return credential;
       }),
