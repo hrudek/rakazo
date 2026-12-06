@@ -3,6 +3,8 @@ import { createLogger, createTestSink, installLogger } from "@rakazo/logging";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  MAX_METRICS_PER_MINUTE,
+  metricsAllowed,
   mountRealtimeCallRoutes,
   realtimeCallMetric,
   updateVoiceRealtimeModel,
@@ -163,6 +165,15 @@ describe("realtime call metrics", () => {
       if (line) expect(line).toEqual({ kind: "turn" });
     },
   );
+
+  it("caps how many lines one user logs a minute", () => {
+    for (let sent = 0; sent < MAX_METRICS_PER_MINUTE; sent += 1) {
+      expect(metricsAllowed("user-capped", 1_000)).toBe(true);
+    }
+    expect(metricsAllowed("user-capped", 1_000)).toBe(false);
+    expect(metricsAllowed("user-other", 1_000)).toBe(true);
+    expect(metricsAllowed("user-capped", 61_000)).toBe(true);
+  });
 
   it("keeps only finite, non-negative numbers", () => {
     expect(

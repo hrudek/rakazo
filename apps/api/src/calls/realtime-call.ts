@@ -154,6 +154,22 @@ export async function updateVoiceRealtimeModel(
   );
 }
 
+/** A call sends a few metrics a turn; more than this a minute is not a call. Per process. */
+export const MAX_METRICS_PER_MINUTE = 120;
+const metricWindows = new Map<string, { startedAt: number; count: number }>();
+
+export function metricsAllowed(userId: string, now = Date.now()): boolean {
+  const window = metricWindows.get(userId);
+  if (!window || now - window.startedAt >= 60_000) {
+    // Old windows only matter for the minute they cover.
+    if (metricWindows.size > 10_000) metricWindows.clear();
+    metricWindows.set(userId, { startedAt: now, count: 1 });
+    return true;
+  }
+  window.count += 1;
+  return window.count <= MAX_METRICS_PER_MINUTE;
+}
+
 /** Realtime call routes, under the origin check `mountVoiceHttpRoutes` puts on `/api/voice/*`. */
 export function mountRealtimeCallRoutes(
   app: Hono,
@@ -184,6 +200,7 @@ export function mountRealtimeCallRoutes(
   app.post("/api/voice/realtime/metrics", async (c) => {
     const actor = await authenticate(c);
     if (!actor) return c.json({ error: "Unauthorized" }, 401);
+    if (!metricsAllowed(actor.userId)) return c.json({ error: "Too many metrics." }, 429);
     const raw = await readBoundedBody(c.req.raw, MAX_REALTIME_REQUEST_BYTES);
     if (raw === null) return c.json({ error: "Request body is too large." }, 413);
     const metric = realtimeCallMetric(parseVoiceRequestBody(raw));
