@@ -1,16 +1,14 @@
-import { isRealtimeHandoffClientNonce } from "@rakazo/core";
+import { isRealtimeHandoffClientNonce, outsideRunToolRequiresApproval } from "@rakazo/core";
 import type { RunContext } from "../assembly/run-context.js";
 
 /**
- * Approval-free tools that start work outside the run: a helper, a bot, a routine. In a handoff
- * run they ask too, or the work they start would act without anyone approving it.
+ * Whether a handoff run asks before this built-in: a handoff run follows the policy of a run from
+ * outside, so only that run's safe tools go without a card. A helper inherits the handoff, but its
+ * own work still starts without anyone hearing about it, so starting one asks too.
  */
-export const REALTIME_HANDOFF_ASKS_TOOLS: ReadonlySet<string> = new Set([
-  "run_subagent",
-  "spawn_bot",
-  "schedule_create",
-  "schedule_update",
-]);
+export function realtimeHandoffToolAsks(toolName: string): boolean {
+  return toolName === "run_subagent" || outsideRunToolRequiresApproval("webhook", toolName);
+}
 
 /** Helpers are one level deep and their results one more; this leaves room and stays bounded. */
 const MAX_DELEGATION_DEPTH = 5;

@@ -82,7 +82,7 @@ import { enqueueSteeringContinuation, renewRunLease } from "../lifecycle/run-lif
 import { notifyRun } from "../lifecycle/run-notifications.js";
 import { publishNarrationBeforeAsk } from "../lifecycle/run-progress.js";
 import { refusal } from "../turn/tool-refusal.js";
-import { REALTIME_HANDOFF_ASKS_TOOLS, runTookRealtimeHandoff } from "./realtime-handoff.js";
+import { realtimeHandoffToolAsks, runTookRealtimeHandoff } from "./realtime-handoff.js";
 import { auditToolCall } from "./run-tool-audit.js";
 import type { ToolRequest } from "./run-tool-request.js";
 import { prepareScheduleUpdateApproval } from "./run-tool-request.js";
@@ -358,13 +358,16 @@ export async function gateToolCall(
           toolRequiresApproval(toolName, viaConnector, declaredReadOnlyFor(toolName)) ||
           (!viaConnector && outsideRunToolRequiresApproval(run.trigger, toolName)),
       ));
-  // A realtime call model wrote this request, not the caller: whatever it changes, or any work
-  // it starts elsewhere, a person approves on screen, in every mode and over any allow rule.
-  const startsWork = REALTIME_HANDOFF_ASKS_TOOLS.has(name);
+  // A realtime call model wrote this request, not the caller: it gets the policy of a run from
+  // outside, and what that asks for, a person approves on screen in every mode and over any allow
+  // rule.
+  const handoffAsks =
+    !catalogControlRead &&
+    approvalToolNames.some((toolName) => !viaConnector && realtimeHandoffToolAsks(toolName));
   const handoffRun =
-    (requiresApprovalByDefault || startsWork || USER_COMPUTER_TOOLS.has(name)) &&
+    (requiresApprovalByDefault || handoffAsks || USER_COMPUTER_TOOLS.has(name)) &&
     (await runTookRealtimeHandoff(ctx));
-  const realtimeHandoff = handoffRun && (requiresApprovalByDefault || startsWork);
+  const realtimeHandoff = handoffRun && (requiresApprovalByDefault || handoffAsks);
   // A reviewed call still fails closed when its review errors, and keeps its approval key.
   const gated = requiresApprovalByDefault || reviewOnly || realtimeHandoff;
   // In Ask and Auto these ask a person every time, whatever started the run.

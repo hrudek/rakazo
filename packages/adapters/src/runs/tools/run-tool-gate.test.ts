@@ -220,19 +220,26 @@ describe("gateToolCall: a realtime call's handoff", () => {
   });
 
   it.each([
-    ["run_subagent", "asks the user"],
-    ["spawn_bot", "asks the user"],
-    ["schedule_create", "asks the user"],
-    // Asking first loads the routine for its card, and this one names none.
-    ["schedule_update", { result: { error: "routineId is required." } }],
-  ])(
-    "asks before %s starts work elsewhere, which needs no approval otherwise",
-    async (tool, asked) => {
-      await gate({ tool, neverAsk: true, callClientNonce: spoken });
-      expect(await gate({ tool, neverAsk: true, callClientNonce: handoff })).toEqual(asked);
-      expect(plans).toEqual(["allow", "ask"]);
-    },
-  );
+    "create_child_routine",
+    "message_bot",
+    "handoff_to_bot",
+    "message_agent",
+    "connect_agent",
+    "shell",
+    "run_subagent",
+    "spawn_bot",
+    "schedule_create",
+  ])("asks before %s like a run from outside, which a spoken call leaves as set", async (tool) => {
+    await gate({ tool, neverAsk: true, callClientNonce: spoken });
+    expect(plans.splice(0)).not.toContain("ask");
+    await gate({ tool, neverAsk: true, callClientNonce: handoff });
+    expect(plans).toEqual(["ask"]);
+  });
+
+  it("runs a tool a run from outside may use without a card", async () => {
+    await gate({ tool: "web_search", neverAsk: true, callClientNonce: handoff });
+    expect(plans).not.toContain("ask");
+  });
 
   it("keeps a run a handoff run once it took one, looking it up once", async () => {
     const findMany = tookMessages([handoff]);
