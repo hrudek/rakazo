@@ -13,6 +13,21 @@ export function callClientNonce(callId: string): string {
   return `${CALL_CLIENT_NONCE_PREFIX}${callId}:${newClientId()}`;
 }
 
+/** Marks the message a realtime call hands to the bot, whose run asks before every action. */
+const REALTIME_HANDOFF_MARK = "handoff-";
+
+/** A call message the realtime call model chose to send, not the caller's own words. */
+export function realtimeHandoffClientNonce(callId: string): string {
+  const nonce = callClientNonce(callId);
+  const suffixAt = nonce.lastIndexOf(":") + 1;
+  return `${nonce.slice(0, suffixAt)}${REALTIME_HANDOFF_MARK}${nonce.slice(suffixAt)}`;
+}
+
+export function isRealtimeHandoffClientNonce(clientNonce: string | null | undefined): boolean {
+  if (!clientNonce || !isCallClientNonce(clientNonce)) return false;
+  return clientNonce.slice(clientNonce.lastIndexOf(":") + 1).startsWith(REALTIME_HANDOFF_MARK);
+}
+
 export function isCallClientNonce(clientNonce: string | null | undefined): boolean {
   return Boolean(clientNonce?.startsWith(CALL_CLIENT_NONCE_PREFIX));
 }

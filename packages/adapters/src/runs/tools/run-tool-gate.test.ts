@@ -1,4 +1,5 @@
 import type * as Core from "@rakazo/core";
+import { callClientNonce, realtimeHandoffClientNonce } from "@rakazo/core";
 import type * as Db from "@rakazo/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { approvalPausedToolResult } from "../../approvals/approval-effect.js";
@@ -42,40 +43,50 @@ const loginUse = {
 
 function gate(options: {
   trigger?: string;
-  voiceCall?: boolean;
+  tool?: string;
+  callClientNonce?: string;
+  auto?: boolean;
   neverAsk?: boolean;
   rule?: "always_allow" | "deny";
   asks?: boolean;
 }) {
-  const args = { actions: [{ kind: "fill_secret", ref: "e1", secret: "work", field: "Password" }] };
+  const name = options.tool ?? "browser_act";
+  const args =
+    name === "browser_act"
+      ? { actions: [{ kind: "fill_secret", ref: "e1", secret: "work", field: "Password" }] }
+      : {};
   const executionId = JSON.stringify(["pi-tool", "main", "call-1"]);
   const request: ToolRequest = {
-    name: "browser_act",
+    name,
     args,
     executionId,
-    connectorCall: { tool: "browser_act", args, executionId, route: undefined },
+    connectorCall: { tool: name, args, executionId, route: undefined },
     effectRequest: args,
     resolvedTool: undefined,
     catalogRemapped: false,
     nextApprovedTool: undefined,
     approvedEffectKey: undefined,
-    replayEffectToolName: "browser_act",
+    replayEffectToolName: name,
     fleetSummary: undefined,
     heldForApproval: false,
     settingsChange: false,
     ignoresAllowRules: false,
     purchase: undefined,
     cardUse: undefined,
-    loginUse: options.asks === false ? undefined : loginUse,
+    loginUse: options.asks === false || name !== "browser_act" ? undefined : loginUse,
   };
   const ctx = {
-    deps: { prisma: {} },
+    deps: { prisma: {}, autoReview: async () => "pass" },
     run: { id: "run-1", userId: "user-1", spaceId: "space-1", trigger: options.trigger ?? "user" },
     runId: "run-1",
     bot: { id: "bot-1", name: "Helper" },
     thread: { id: "thread-1" },
     context: { signal: new AbortController().signal },
-    source: { ownerStartedRun: true, voiceCall: Boolean(options.voiceCall) },
+    source: {
+      ownerStartedRun: true,
+      voiceCall: Boolean(options.callClientNonce),
+      callClientNonce: options.callClientNonce ?? null,
+    },
     tools: { connector: new Map(), connectedPlugins: [] },
     state: {
       tainted: false,
@@ -83,11 +94,9 @@ function gate(options: {
     },
     trust: {
       loadApprovalRules: async () =>
-        options.rule
-          ? [{ effect: options.rule, matchKind: "tool", matchValue: "browser_act" }]
-          : [],
+        options.rule ? [{ effect: options.rule, matchKind: "tool", matchValue: name }] : [],
       loadAutoReviewPreference: async () => ({
-        enabled: false,
+        enabled: Boolean(options.auto),
         skipApprovals: Boolean(options.neverAsk),
       }),
     },
@@ -117,12 +126,6 @@ describe("gateToolCall: a login that asks first", () => {
     expect(plans).toEqual(["allow"]);
   });
 
-  it("asks on a voice call even in Never ask", async () => {
-    plans.length = 0;
-    expect(await gate({ neverAsk: true, voiceCall: true })).toBe("asks the user");
-    expect(plans).toEqual(["ask"]);
-  });
-
   it("asks in a webhook run too, where the card expires if nobody answers", async () => {
     plans.length = 0;
     expect(await gate({ trigger: "webhook" })).toBe("asks the user");
@@ -131,6 +134,33 @@ describe("gateToolCall: a login that asks first", () => {
 
   it("is refused by a rule that blocks the tool", async () => {
     expect(await gate({ rule: "deny" })).toEqual({
+      result: { error: expect.stringContaining("is blocked in this space") },
+    });
+  });
+});
+
+describe("gateToolCall: a realtime call's handoff", () => {
+  const handoff = realtimeHandoffClientNonce("call-1");
+  const spoken = callClientNonce("call-1");
+
+  beforeEach(() => {
+    plans.length = 0;
+  });
+
+  it.each([
+    ["Never ask", { neverAsk: true }, "allow"],
+    ["an Always allow rule", { rule: "always_allow" as const }, "allow"],
+    ["Auto", { auto: true }, "judge"],
+  ])("asks a person to delete in %s, which a spoken call leaves as set", async (_, mode, set) => {
+    await gate({ tool: "forget_memory", callClientNonce: spoken, ...mode });
+    expect(await gate({ tool: "forget_memory", callClientNonce: handoff, ...mode })).toBe(
+      "asks the user",
+    );
+    expect(plans).toEqual([set, "ask"]);
+  });
+
+  it("still refuses a tool a rule blocks", async () => {
+    expect(await gate({ tool: "forget_memory", callClientNonce: handoff, rule: "deny" })).toEqual({
       result: { error: expect.stringContaining("is blocked in this space") },
     });
   });

@@ -1,13 +1,13 @@
 import { t } from "@lingui/core/macro";
 import type { ThreadSnapshot } from "@rakazo/contracts";
 import {
-  callClientNonce,
   callTurn,
   checkRealtimeBridgeRequest,
   isApprovalAskBlock,
   isSecretAskBlock,
   REALTIME_BRIDGE_TOOL,
   realtimeBridgeText,
+  realtimeHandoffClientNonce,
   speechFromBlocks,
 } from "@rakazo/core";
 import { reportClientError } from "../platform/monitoring";
@@ -86,7 +86,7 @@ export function startRealtimeCallSession(host: RealtimeCallHost): RealtimeCallSe
     const startedAt = performance.now();
     let release: () => void = () => undefined;
     try {
-      const clientNonce = callClientNonce(host.callId);
+      const clientNonce = realtimeHandoffClientNonce(host.callId);
       const sendRequest =
         turn.kind === "answer"
           ? rpc.threads.answer({

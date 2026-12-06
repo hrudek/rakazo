@@ -10,6 +10,7 @@ import {
   connectorToolRequiresApproval,
   decisiveActionApprovalRules,
   displayName,
+  isRealtimeHandoffClientNonce,
   outboundSiteGate,
   outsideRunToolRequiresApproval,
   ownComputerActionNeedsReview,
@@ -311,9 +312,7 @@ export async function gateToolCall(
           : undefined;
   const pageUrl = typeof pageTarget === "string" ? normalizedHttpUrl(pageTarget) : undefined;
   const pageSite = pageUrl ? urlSite(pageUrl) : undefined;
-  const preferredMode = approvalModeFromPreference(await ctx.trust.loadAutoReviewPreference());
-  // Speech can be misheard or put in the bot's mouth, so a call never acts unasked.
-  const mode = ctx.source.voiceCall && preferredMode === "never" ? "ask" : preferredMode;
+  const mode = approvalModeFromPreference(await ctx.trust.loadAutoReviewPreference());
   // Only the approval model reads this, so only Auto looks for outside content here.
   const ownComputerActionReviewed = await ownComputerActionNeedsReview(name, args, {
     tainted: async () => mode === "auto" && (await isRunTainted(ctx)),
@@ -362,7 +361,11 @@ export async function gateToolCall(
   // A reviewed call still fails closed when its review errors, and keeps its approval key.
   const gated = requiresApprovalByDefault || reviewOnly;
   // In Ask and Auto these ask a person every time, whatever started the run.
-  const mandatoryInAnyRun = paying || unattendedWatch || explicitApproval;
+  // A realtime call model wrote this request, not the caller: whatever it changes, a person
+  // approves on screen, in every mode and over any allow rule.
+  const handoffRun = isRealtimeHandoffClientNonce(ctx.source.callClientNonce);
+  const realtimeHandoff = handoffRun && requiresApprovalByDefault;
+  const mandatoryInAnyRun = paying || unattendedWatch || explicitApproval || realtimeHandoff;
   // Outside text may have asked for these, so an Always allow rule saved for calls the owner asked
   // for does not skip them; they still go through the approval mode.
   const ignoresAllowRules = routineWrittenAfterOutside || request.ignoresAllowRules;
@@ -436,10 +439,12 @@ export async function gateToolCall(
           )
         : false));
   const plan = USER_COMPUTER_TOOLS.has(name)
-    ? await userComputerGate(ctx, approvalResolved.decision === "deny", name, args, mode)
+    ? handoffRun && approvalResolved.decision !== "deny"
+      ? "ask"
+      : await userComputerGate(ctx, approvalResolved.decision === "deny", name, args, mode)
     : planActionGate({
         resolved: approvalResolved,
-        mode,
+        mode: realtimeHandoff ? "ask" : mode,
         mandatory: mandatoryInAnyRun,
         steerable:
           mode === "never" &&
