@@ -2,6 +2,7 @@ import { readVoiceError } from "@rakazo/core";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import { selectedSpaceId, withSpaceHeaders } from "../query/rpc.js";
 import { voiceAccountErrorText } from "../query/user-error.js";
+import { createRealtimeTurns } from "./realtime-turns.js";
 
 /** What the call session hears from a realtime call. */
 interface RealtimeCallHandlers {
@@ -32,9 +33,6 @@ interface Session {
   callsUrl: string;
   model: string;
 }
-
-/** A turn with no reply after this long is given up on, so pending results still get said. */
-const NO_REPLY_MS = 1_500;
 
 /** Posts one latency measurement; never the transcript, audio or any secret. */
 function reportRealtimeMetric(metric: Record<string, string | number>, final = false) {
@@ -117,39 +115,16 @@ export async function connectRealtimeCall(options: {
   const pc = new RTCPeerConnection();
   const channel = pc.createDataChannel("oai-events");
   let closed = false;
-  let userSpeaking = false;
-  let responseActive = false;
-  let playing = false;
-  let awaitingReply = false;
-  /** A function was answered mid-reply: the model speaks about it once that reply ends. */
-  let replyAfterResponse = false;
-  let replyTimer: ReturnType<typeof setTimeout> | null = null;
-  let turnStartedAt: number | null = null;
-  let bargeStartedAt: number | null = null;
-  const pending: string[] = [];
   const said = new Map<string, string>();
   const stats = { turns: [] as number[], bargeIns: [] as number[], bridges: 0, model: "" };
 
   const send = (event: object) => {
     if (channel.readyState === "open") channel.send(JSON.stringify(event));
   };
-  const quiet = () => !userSpeaking && !responseActive && !playing && !awaitingReply;
-  // Results wait for a pause: never over the caller, never over a reply under way.
-  const flush = () => {
-    if (closed || !pending.length || !quiet()) return;
-    for (const text of pending.splice(0)) {
-      send({
-        type: "conversation.item.create",
-        item: { type: "message", role: "system", content: [{ type: "input_text", text }] },
-      });
-    }
-    send({ type: "response.create" });
-  };
-
   const close = () => {
     if (closed) return;
     closed = true;
-    if (replyTimer) clearTimeout(replyTimer);
+    turns.stop();
     const median = (values: number[]) =>
       values.length ? [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]! : undefined;
     const turnMs = median(stats.turns);
@@ -167,78 +142,33 @@ export async function connectRealtimeCall(options: {
       },
       true,
     );
-    try {
-      channel.close();
-      pc.close();
-    } catch {
-      // Already closed by the other side.
-    }
+    channel.close();
+    pc.close();
     for (const track of mic.getTracks()) track.stop();
     audio.srcObject = null;
   };
   signal.addEventListener("abort", close, { once: true });
 
+  const turns = createRealtimeTurns({
+    send,
+    setPlaybackMuted: (muted) => {
+      audio.muted = muted;
+    },
+    phase: handlers.phase,
+    turn: (turnMs) => {
+      stats.turns.push(turnMs);
+      reportRealtimeMetric({ kind: "turn", turnMs });
+    },
+    bargeIn: (bargeInMs) => {
+      stats.bargeIns.push(bargeInMs);
+      reportRealtimeMetric({ kind: "barge_in", bargeInMs });
+    },
+    now: () => performance.now(),
+  });
+
   const onEvent = (event: Record<string, unknown> & { type: string }) => {
+    if (turns.event(event.type)) return;
     switch (event.type) {
-      case "input_audio_buffer.speech_started":
-        userSpeaking = true;
-        handlers.phase("listening");
-        if (playing || responseActive) {
-          // Barge-in: silence this device at once; the server already cancels the reply.
-          bargeStartedAt = performance.now();
-          audio.muted = true;
-          if (responseActive) send({ type: "response.cancel" });
-          send({ type: "output_audio_buffer.clear" });
-        }
-        break;
-      case "input_audio_buffer.speech_stopped":
-        userSpeaking = false;
-        awaitingReply = true;
-        turnStartedAt = performance.now();
-        handlers.phase("thinking");
-        if (replyTimer) clearTimeout(replyTimer);
-        replyTimer = setTimeout(() => {
-          awaitingReply = false;
-          flush();
-        }, NO_REPLY_MS);
-        break;
-      case "response.created":
-        awaitingReply = false;
-        responseActive = true;
-        break;
-      case "output_audio_buffer.started":
-        playing = true;
-        audio.muted = false;
-        handlers.phase("speaking");
-        if (turnStartedAt !== null) {
-          const turnMs = performance.now() - turnStartedAt;
-          stats.turns.push(turnMs);
-          reportRealtimeMetric({ kind: "turn", turnMs });
-          turnStartedAt = null;
-        }
-        break;
-      case "output_audio_buffer.stopped":
-      case "output_audio_buffer.cleared":
-        playing = false;
-        if (bargeStartedAt !== null) {
-          const bargeInMs = performance.now() - bargeStartedAt;
-          stats.bargeIns.push(bargeInMs);
-          reportRealtimeMetric({ kind: "barge_in", bargeInMs });
-          bargeStartedAt = null;
-        }
-        audio.muted = false;
-        if (!userSpeaking) handlers.phase("listening");
-        flush();
-        break;
-      case "response.done":
-        responseActive = false;
-        if (replyAfterResponse) {
-          replyAfterResponse = false;
-          send({ type: "response.create" });
-          break;
-        }
-        flush();
-        break;
       case "conversation.item.input_audio_transcription.completed": {
         const text = typeof event.transcript === "string" ? event.transcript.trim() : "";
         if (text) handlers.heard(text);
@@ -270,10 +200,14 @@ export async function connectRealtimeCall(options: {
 
   channel.addEventListener("message", (message) => {
     if (closed) return;
+    let event: unknown;
     try {
-      onEvent(JSON.parse(String(message.data)));
+      event = JSON.parse(String(message.data));
     } catch {
-      // A malformed event is skipped, not fatal.
+      return;
+    }
+    if (event && typeof event === "object" && "type" in event && typeof event.type === "string") {
+      onEvent(event as Record<string, unknown> & { type: string });
     }
   });
   channel.addEventListener("open", () => {
@@ -326,13 +260,10 @@ export async function connectRealtimeCall(options: {
         type: "conversation.item.create",
         item: { type: "function_call_output", call_id: callId, output },
       });
-      // The reply that called the function ends with the call; the next one says it is on it.
-      if (responseActive) replyAfterResponse = true;
-      else send({ type: "response.create" });
+      turns.toolAnswered();
     },
-    inform(text) {
-      pending.push(text);
-      flush();
+    inform: (text) => {
+      if (!closed) turns.inform(text);
     },
     bridgeFinished(ms) {
       stats.bridges += 1;
