@@ -114,7 +114,7 @@ export function realtimeCallMetric(body: unknown): Record<string, string | numbe
       line[field] = Math.round(value);
     }
   }
-  for (const field of ["model", "code", "outcome"] as const) {
+  for (const field of ["model", "code"] as const) {
     const value = raw[field];
     if (typeof value === "string" && /^[\w.-]{1,64}$/.test(value)) line[field] = value;
   }

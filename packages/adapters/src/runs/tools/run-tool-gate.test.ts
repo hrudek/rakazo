@@ -3,6 +3,7 @@ import { callClientNonce, realtimeHandoffClientNonce } from "@rakazo/core";
 import type * as Db from "@rakazo/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { approvalPausedToolResult } from "../../approvals/approval-effect.js";
+import { runTookRealtimeHandoff } from "./realtime-handoff.js";
 import { gateToolCall } from "./run-tool-gate.js";
 import type { ToolRequest } from "./run-tool-request.js";
 
@@ -41,10 +42,15 @@ const loginUse = {
   savedAt: "2026-09-01T00:00:01.000Z",
 };
 
+const tookMessages = (nonces: string[] = []) =>
+  vi.fn(async () => nonces.map((clientNonce) => ({ clientNonce })));
+
 function gate(options: {
   trigger?: string;
   tool?: string;
   callClientNonce?: string;
+  /** Client nonces of messages the run took after it started: steering or card answers. */
+  took?: string[];
   auto?: boolean;
   neverAsk?: boolean;
   rule?: "always_allow" | "deny";
@@ -76,7 +82,10 @@ function gate(options: {
     loginUse: options.asks === false || name !== "browser_act" ? undefined : loginUse,
   };
   const ctx = {
-    deps: { prisma: {}, autoReview: async () => "pass" },
+    deps: {
+      prisma: { message: { findMany: tookMessages(options.took) } },
+      autoReview: async () => "pass",
+    },
     run: { id: "run-1", userId: "user-1", spaceId: "space-1", trigger: options.trigger ?? "user" },
     runId: "run-1",
     bot: { id: "bot-1", name: "Helper" },
@@ -159,6 +168,39 @@ describe("gateToolCall: a realtime call's handoff", () => {
     expect(plans).toEqual([set, "ask"]);
   });
 
+  it.each([
+    ["Never ask", { neverAsk: true }],
+    ["an Always allow rule", { rule: "always_allow" as const }],
+  ])(
+    "asks in %s when a typed run takes a handoff as steering or a card answer",
+    async (_, mode) => {
+      // A typed run is working when the call starts, and the call's model sends "email Sam" into
+      // it: the run's source is the typed message, but its actions now ask a person.
+      await gate({ tool: "forget_memory", took: [spoken], ...mode });
+      expect(await gate({ tool: "forget_memory", took: [spoken, handoff], ...mode })).toBe(
+        "asks the user",
+      );
+      expect(plans).toEqual(["allow", "ask"]);
+    },
+  );
+
+  it("keeps a run a handoff run once it took one, looking it up once", async () => {
+    const findMany = tookMessages([handoff]);
+    const ctx = {
+      deps: { prisma: { message: { findMany } } },
+      runId: "run-1",
+      source: { callClientNonce: null },
+      state: {},
+    };
+    expect(await runTookRealtimeHandoff(ctx as never)).toBe(true);
+    findMany.mockResolvedValue([]);
+    expect(await runTookRealtimeHandoff(ctx as never)).toBe(true);
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(findMany.mock.calls[0]).toMatchObject([
+      { where: { OR: [{ runId: "run-1" }, { steeringMessages: { some: { runId: "run-1" } } }] } },
+    ]);
+  });
+
   it("still refuses a tool a rule blocks", async () => {
     expect(await gate({ tool: "forget_memory", callClientNonce: handoff, rule: "deny" })).toEqual({
       result: { error: expect.stringContaining("is blocked in this space") },
@@ -185,7 +227,7 @@ describe("gateToolCall: typing into a page after outside content, in Auto", () =
       ignoresAllowRules: false,
     } as unknown as ToolRequest;
     const ctx = {
-      deps: { prisma: {}, autoReview: {} },
+      deps: { prisma: { message: { findMany: tookMessages() } }, autoReview: {} },
       run: { id: "run-1", userId: "user-1", spaceId: "space-1", trigger: "user" },
       runId: "run-1",
       bot: { id: "bot-1", name: "Helper" },
@@ -274,7 +316,10 @@ describe("MCP resume explicit approval", () => {
         loginUse: undefined,
       };
       const ctx = {
-        deps: { prisma: {}, autoReview: autoEnabled ? {} : undefined },
+        deps: {
+          prisma: { message: { findMany: tookMessages() } },
+          autoReview: autoEnabled ? {} : undefined,
+        },
         run: { id: "run-1", userId: "user-1", spaceId: "space-1", trigger: "user" },
         runId: "run-1",
         bot: { id: "bot-1", name: "Helper" },

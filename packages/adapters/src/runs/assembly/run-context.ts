@@ -270,6 +270,8 @@ export interface RunState {
    * changed: Auto Review treats what a page action types as going to a site the run was not given.
    */
   pageUrlUncertain?: boolean;
+  /** A realtime call's model handed this run text, so its actions ask on screen. */
+  realtimeHandoff?: boolean;
   vaultUses: Set<string>;
   handedOff: boolean;
   terminalCheckpointComplete: boolean;

@@ -10,7 +10,6 @@ import {
   connectorToolRequiresApproval,
   decisiveActionApprovalRules,
   displayName,
-  isRealtimeHandoffClientNonce,
   outboundSiteGate,
   outsideRunToolRequiresApproval,
   ownComputerActionNeedsReview,
@@ -83,6 +82,7 @@ import { enqueueSteeringContinuation, renewRunLease } from "../lifecycle/run-lif
 import { notifyRun } from "../lifecycle/run-notifications.js";
 import { publishNarrationBeforeAsk } from "../lifecycle/run-progress.js";
 import { refusal } from "../turn/tool-refusal.js";
+import { runTookRealtimeHandoff } from "./realtime-handoff.js";
 import { auditToolCall } from "./run-tool-audit.js";
 import type { ToolRequest } from "./run-tool-request.js";
 import { prepareScheduleUpdateApproval } from "./run-tool-request.js";
@@ -363,7 +363,9 @@ export async function gateToolCall(
   // In Ask and Auto these ask a person every time, whatever started the run.
   // A realtime call model wrote this request, not the caller: whatever it changes, a person
   // approves on screen, in every mode and over any allow rule.
-  const handoffRun = isRealtimeHandoffClientNonce(ctx.source.callClientNonce);
+  const handoffRun =
+    (requiresApprovalByDefault || USER_COMPUTER_TOOLS.has(name)) &&
+    (await runTookRealtimeHandoff(ctx));
   const realtimeHandoff = handoffRun && requiresApprovalByDefault;
   const mandatoryInAnyRun = paying || unattendedWatch || explicitApproval || realtimeHandoff;
   // Outside text may have asked for these, so an Always allow rule saved for calls the owner asked

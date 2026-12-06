@@ -177,7 +177,13 @@ describe("realtime call metrics", () => {
 
   it("keeps only finite, non-negative numbers", () => {
     expect(
-      realtimeCallMetric({ kind: "bridge", bridgeMs: 2400.6, turnMs: Number.NaN, mintMs: -1 }),
+      realtimeCallMetric({
+        kind: "bridge",
+        bridgeMs: 2400.6,
+        turnMs: Number.NaN,
+        mintMs: -1,
+        outcome: "sent",
+      }),
     ).toEqual({ kind: "bridge", bridgeMs: 2401 });
   });
 });
