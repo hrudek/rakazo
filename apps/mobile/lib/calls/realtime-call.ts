@@ -10,7 +10,7 @@ import { bestEffort } from "@rakazo/logging/best-effort";
 import type { ApiRequestContext } from "../api/api";
 import { fetchServer } from "../api/server-headers";
 import { errorText, voiceAccountErrorText } from "../api/user-error";
-import { ensureVoiceConsent } from "../voice/voice";
+import { ensureVoiceConsent, setCallAudio } from "../voice/voice";
 import { ExpectedTurnFailure, microphonePermission } from "../voice/voice-clip";
 
 /** A minted session's reply stays tiny; anything larger is not one. */
@@ -62,7 +62,6 @@ export async function connectMobileRealtimeCall(options: {
   handlers: RealtimeCallHandlers;
 }): Promise<RealtimeCall> {
   const { signal, handlers, requestContext } = options;
-  // Loaded with the call, so nothing else in the app pulls in the native WebRTC module.
   const { mediaDevices, RTCPeerConnection } = await import("react-native-webrtc");
   const { requireOptionalNativeModule } = await import("expo-modules-core");
   const voiceChat = requireOptionalNativeModule<{ startRealtimeCallAudio(): Promise<void> }>(
@@ -108,12 +107,23 @@ export async function connectMobileRealtimeCall(options: {
   );
   type LocalStream = Awaited<ReturnType<typeof mediaDevices.getUserMedia>>;
   let mic: LocalStream | null = null;
+  let audioStarted: Promise<void> | undefined;
   const close = () => {
+    // Every close stops the microphone: one granted after a hang-up arrives after the first close.
+    const stream = mic;
+    mic = null;
+    for (const track of stream?.getTracks() ?? []) track.stop();
+    stream?.release();
     if (!session.close()) return;
     channel.close();
     pc.close();
-    for (const track of mic?.getTracks() ?? []) track.stop();
-    mic?.release();
+    if (signal.aborted && audioStarted) {
+      // The call's own hang-up may have reset the audio before the voice-chat mode landed.
+      void bestEffort(
+        "release realtime call audio",
+        audioStarted.then(() => setCallAudio(false)),
+      );
+    }
   };
   signal.addEventListener("abort", close, { once: true });
 
@@ -130,10 +140,13 @@ export async function connectMobileRealtimeCall(options: {
   });
 
   try {
-    await voiceChat?.startRealtimeCallAudio();
-    mic = await mediaDevices.getUserMedia({ audio: true, video: false });
+    audioStarted = voiceChat?.startRealtimeCallAudio();
+    await audioStarted;
     signal.throwIfAborted();
-    for (const track of mic.getAudioTracks()) pc.addTrack(track, mic);
+    const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
+    mic = stream;
+    signal.throwIfAborted();
+    for (const track of stream.getAudioTracks()) pc.addTrack(track, stream);
     const offer = await pc.createOffer({});
     await pc.setLocalDescription(offer);
     const minted = await sessionRequest;

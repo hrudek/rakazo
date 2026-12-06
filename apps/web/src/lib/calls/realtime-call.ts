@@ -89,10 +89,11 @@ export async function connectRealtimeCall(options: {
   );
   let mic: MediaStream | null = null;
   const close = () => {
+    // Every close stops the microphone: one granted after a hang-up arrives after the first close.
+    for (const track of mic?.getTracks() ?? []) track.stop();
     if (!session.close()) return;
     channel.close();
     pc.close();
-    for (const track of mic?.getTracks() ?? []) track.stop();
     audio.srcObject = null;
   };
   signal.addEventListener("abort", close, { once: true });
@@ -100,7 +101,6 @@ export async function connectRealtimeCall(options: {
     mic = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
-    // Hung up while the microphone prompt was open: release it before anything else starts.
     signal.throwIfAborted();
   } catch (error) {
     close();

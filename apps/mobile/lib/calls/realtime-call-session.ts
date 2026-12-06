@@ -55,7 +55,6 @@ export function startMobileRealtimeCall(host: MobileRealtimeHost): MobileRealtim
     show: (patch) => host.set(patch),
     approveOnScreenCaption: () => t`Approve or deny it on screen.`,
     runWorking: (runId) => isRunWorking(callRunStatus(host.thread(), runId)),
-    // The live feed delivers the thread; nothing to read again.
     reload: () => undefined,
     trackSend: host.trackSend,
     send: (text, clientNonce) => host.deps().send(botId, text, clientNonce),
