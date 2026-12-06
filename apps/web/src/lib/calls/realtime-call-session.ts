@@ -1,23 +1,11 @@
 import { t } from "@lingui/core/macro";
 import type { ThreadSnapshot } from "@rakazo/contracts";
-import {
-  callRunStatus,
-  callTurn,
-  checkRealtimeBridgeRequest,
-  isApprovalAskBlock,
-  isRunWaitingOnUser,
-  isSecretAskBlock,
-  parseRealtimeBridgeArguments,
-  REALTIME_BRIDGE_TOOL,
-  realtimeBridgeText,
-  realtimeHandoffClientNonce,
-  speechFromBlocks,
-} from "@rakazo/core";
+import type { RealtimeCall } from "@rakazo/core";
+import { createRealtimeHandoff } from "@rakazo/core";
 import { reportClientError } from "../platform/monitoring";
 import { rpc } from "../query/rpc.js";
 import { errorText } from "../query/user-error";
 import type { CallState } from "./call-session.js";
-import type { RealtimeCall } from "./realtime-call.js";
 import { connectRealtimeCall, createCallAudio } from "./realtime-call.js";
 
 /** What a realtime call needs from the call session that runs it. */
@@ -48,126 +36,37 @@ export interface RealtimeCallSession {
 export function startRealtimeCallSession(host: RealtimeCallHost): RealtimeCallSession {
   const controller = new AbortController();
   let call: RealtimeCall | null = null;
-  const bridgeRuns = new Map<string, number>();
-  const approvals = new Set<string>();
+  /** Where each reply the bot speaks sits in the transcript. */
   const botLines = new Map<string, number>();
   const live = () => !controller.signal.aborted && host.state() !== null;
-
-  async function handOff(tool: { callId: string; name: string; arguments: string }) {
-    const state = host.state();
-    if (!state || !call) return;
-    if (tool.name !== REALTIME_BRIDGE_TOOL) {
-      call.answerTool(tool.callId, realtimeBridgeText.refused("invalid"));
-      call.bridgeStarted("invalid");
-      return;
-    }
-    const request = checkRealtimeBridgeRequest(parseRealtimeBridgeArguments(tool.arguments));
-    if (!request.ok) {
-      call.answerTool(tool.callId, realtimeBridgeText.refused(request.reason));
-      call.bridgeStarted(request.reason);
-      return;
-    }
-    const turn = callTurn(host.thread(), request.task);
-    if (turn.kind === "enter_code" || turn.kind === "approve_on_screen") {
-      call.answerTool(tool.callId, realtimeBridgeText.busy(state.botName));
-      call.bridgeStarted(turn.kind);
-      if (turn.kind === "approve_on_screen")
-        host.set({ caption: t`Approve or deny it on screen.` });
-      return;
-    }
-    const { botId } = host;
-    const startedAt = performance.now();
-    let release: () => void = () => undefined;
-    let answered = false;
-    try {
-      const clientNonce = realtimeHandoffClientNonce(host.callId);
-      const sendRequest =
-        turn.kind === "answer"
-          ? rpc.threads.answer({
-              botId,
-              runId: turn.runId,
-              messageId: turn.messageId,
-              answer: request.task,
-              clientNonce,
-            })
-          : turn.kind === "follow_up"
-            ? rpc.threads.followUp({ botId, text: request.task, clientNonce })
-            : rpc.threads.send({ botId, clientNonce, text: request.task });
-      release = host.trackSend(sendRequest);
-      const receipt = await sendRequest;
-      if (!live()) return;
-      const runId =
-        "runId" in receipt && receipt.runId
-          ? receipt.runId
-          : turn.kind === "answer"
-            ? turn.runId
-            : host.thread()?.run?.id;
-      answered = true;
-      if (!runId) {
-        call.answerTool(tool.callId, realtimeBridgeText.delivered(state.botName));
-        call.bridgeStarted("delivered");
-        return;
-      }
-      call.answerTool(tool.callId, realtimeBridgeText.started);
-      call.bridgeStarted("started");
-      bridgeRuns.set(runId, startedAt);
-      host.set({ tasks: bridgeRuns.size });
-      await host.reload();
-    } catch (error) {
-      if (!live()) return;
-      reportClientError(error, "voice.turn", { call: "realtime" });
-      if (answered) {
-        call.inform(realtimeBridgeText.failed(state.botName));
-        call.bridgeFinished(performance.now() - startedAt, "failed");
-      } else {
-        call.answerTool(tool.callId, realtimeBridgeText.unreachable(state.botName));
-        call.bridgeStarted("send_failed");
-      }
-    } finally {
-      release();
-    }
-  }
-
-  function react() {
-    const state = host.state();
-    if (!state || !call || !bridgeRuns.size) return;
-    const messages = host.thread()?.messages ?? [];
-    for (const [runId, startedAt] of bridgeRuns) {
-      const reply = messages.findLast(
-        (message) =>
-          message.role === "bot" && message.runId === runId && !message.id.startsWith("progress:"),
-      );
-      const ask = reply?.blocks.find(
-        (block) => block.kind === "ask" && block.status !== "answered",
-      );
-      if (reply && ask && (isApprovalAskBlock(ask) || isSecretAskBlock(ask))) {
-        if (!approvals.has(reply.id)) {
-          approvals.add(reply.id);
-          call.inform(realtimeBridgeText.approval(state.botName, speechFromBlocks(reply.blocks)));
-          call.bridgeFinished(performance.now() - startedAt, "approval");
-          host.set({ caption: t`Approve or deny it on screen.` });
-        }
-        continue;
-      }
-      const card = reply?.blocks.some(
-        (block) => isApprovalAskBlock(block) || isSecretAskBlock(block),
-      );
-      const waiting = card && isRunWaitingOnUser(callRunStatus(host.thread(), runId));
-      if (!ask && (host.runWorking(runId) || waiting)) continue;
-      bridgeRuns.delete(runId);
-      const text = reply && !card ? speechFromBlocks(reply.blocks) : "";
-      call.inform(
-        text
-          ? realtimeBridgeText.result(state.botName, text)
-          : realtimeBridgeText.failed(state.botName),
-      );
-      call.bridgeFinished(performance.now() - startedAt, text ? "result" : "failed");
-    }
-    host.set({ tasks: bridgeRuns.size });
-  }
+  const { botId } = host;
+  const handoff = createRealtimeHandoff({
+    callId: host.callId,
+    botName: () => host.state()?.botName ?? "",
+    thread: host.thread,
+    call: () => call,
+    live,
+    show: (patch) => host.set(patch),
+    approveOnScreenCaption: () => t`Approve or deny it on screen.`,
+    runWorking: host.runWorking,
+    reload: host.reload,
+    trackSend: host.trackSend,
+    send: async (text, clientNonce) => {
+      const receipt = await rpc.threads.send({ botId, clientNonce, text });
+      return "runId" in receipt && receipt.runId ? receipt.runId : undefined;
+    },
+    answer: async (ask, clientNonce) => {
+      await rpc.threads.answer({ botId, ...ask, clientNonce });
+    },
+    followUp: async (text, clientNonce) => {
+      await rpc.threads.followUp({ botId, text, clientNonce });
+    },
+    reportError: (error) => reportClientError(error, "voice.turn", { call: "realtime" }),
+    now: () => performance.now(),
+  });
 
   void connectRealtimeCall({
-    botId: host.botId,
+    botId,
     language: navigator.language,
     audio: createCallAudio(),
     signal: controller.signal,
@@ -194,7 +93,7 @@ export function startRealtimeCallSession(host: RealtimeCallHost): RealtimeCallSe
         host.set({ exchanges, caption: text });
       },
       toolCall: (tool) => {
-        if (live()) void handOff(tool);
+        if (live()) void handoff.handOff(tool);
       },
       failed: () => {
         if (live()) host.set({ caption: t`The call dropped.` });
@@ -216,7 +115,7 @@ export function startRealtimeCallSession(host: RealtimeCallHost): RealtimeCallSe
 
   return {
     setMuted: (muted) => call?.setMuted(muted),
-    react,
+    react: handoff.react,
     stop: () => controller.abort(),
   };
 }

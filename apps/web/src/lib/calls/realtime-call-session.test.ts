@@ -1,10 +1,10 @@
 import type { ThreadSnapshot } from "@rakazo/contracts";
+import type { RealtimeCall, RealtimeCallHandlers } from "@rakazo/core";
 import { realtimeBridgeText } from "@rakazo/core";
 import { flush } from "@rakazo/core/test-async";
 import { afterEach, expect, it, vi } from "vitest";
 import { rpc } from "../query/rpc.js";
 import type { CallState } from "./call-session.js";
-import type { RealtimeCall, RealtimeCallHandlers } from "./realtime-call.js";
 import { startRealtimeCallSession } from "./realtime-call-session";
 
 vi.mock("@lingui/core/macro", () => ({

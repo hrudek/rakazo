@@ -145,6 +145,26 @@ export function CallCard() {
           <Text style={[styles.initialText, { color: tokens.mutedForeground }]}>{initial}</Text>
         </View>
       </View>
+      <View testID="call-mode" style={styles.mode}>
+        <Text style={[styles.line, { color: tokens.mutedForeground }]}>
+          {call.realtimeModel ? t`Realtime` : t`Classic`}
+        </Text>
+        {call.realtimeModel ? (
+          <Text
+            numberOfLines={1}
+            style={[styles.line, styles.modelTag, { color: tokens.mutedForeground }]}
+          >
+            {call.realtimeModel}
+          </Text>
+        ) : null}
+        {call.tasks ? (
+          <Text style={[styles.line, { color: tokens.mutedForeground }]}>
+            {call.tasks === 1
+              ? t`Working on it`
+              : t`Working on ${ph({ count: call.tasks })} requests`}
+          </Text>
+        ) : null}
+      </View>
       <View style={styles.actions}>
         <RoundButton
           label={t`Settings`}
@@ -331,4 +351,6 @@ const styles = StyleSheet.create({
   buttonFallback: { borderWidth: StyleSheet.hairlineWidth },
   transcript: { marginTop: 12, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, gap: 5 },
   line: { ...typeScale.secondary, writingDirection: "auto" },
+  mode: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 },
+  modelTag: { flexShrink: 1, fontWeight: "600" },
 });

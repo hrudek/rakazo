@@ -1,3 +1,4 @@
+import AVFoundation
 import ExpoModulesCore
 
 /// Hands the "Start Voice Chat" Shortcuts action to the chat screen. The request lives in the app's
@@ -26,6 +27,20 @@ public class RakazoVoiceChatModule: Module {
     OnStopObserving {
       if let observer = self.observer { NotificationCenter.default.removeObserver(observer) }
       self.observer = nil
+    }
+
+    /// Audio for a realtime call: voice processing for talking over each other without echo, on the
+    /// speaker unless a headset is connected.
+    AsyncFunction("startRealtimeCallAudio") {
+      var options: AVAudioSession.CategoryOptions = [.defaultToSpeaker]
+#if compiler(>=6.2)
+      options.insert(.allowBluetoothHFP)
+#else
+      options.insert(.allowBluetooth)
+#endif
+      let session = AVAudioSession.sharedInstance()
+      try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
+      try session.setActive(true)
     }
 
     /// True once, for the bot the action asked to call, while the request is fresh.
