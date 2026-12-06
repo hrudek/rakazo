@@ -40,6 +40,8 @@ import { errorText } from "../query/user-error";
 import { callAutoLanguage } from "./call-language-preference.js";
 import { pickUp } from "./call-pickup.js";
 import { dictation, usesServerDictation } from "./dictation.js";
+import type { RealtimeCallSession } from "./realtime-call-session.js";
+import { startRealtimeCallSession } from "./realtime-call-session.js";
 import { speaker } from "./tts.js";
 
 /** `ringing` until the call picks up; the rest describe the conversation. */
@@ -60,6 +62,8 @@ export interface CallState {
   caption: string;
   heard: string;
   exchanges: CallExchange[];
+  /** Requests a realtime call handed to the bot that are still running. */
+  tasks: number;
 }
 
 /**
@@ -136,6 +140,8 @@ const interim = createInterimBargeIn(() => {
   sealStream();
   set({ phase: "listening", caption: "" });
 });
+/** Set when this call runs speech to speech instead of turn by turn. */
+let realtime: RealtimeCallSession | null = null;
 const watchers = new Set<() => void>();
 
 export function subscribe(watcher: () => void): () => void {
@@ -172,6 +178,8 @@ export function startCall(call: {
   autoLanguage?: boolean;
   /** The bot called and the user picked up: no ringing, and the bot speaks first. */
   answered?: { callId: string; opening: string };
+  /** Run the call speech to speech on the voice connection's realtime model. */
+  realtime?: boolean;
 }): void {
   if (leaving) return;
   endCall();
@@ -202,7 +210,25 @@ export function startCall(call: {
     caption: "",
     heard: "",
     exchanges: [],
+    tasks: 0,
   };
+  // A call the bot placed opens with its written greeting, which only the turn-by-turn call says.
+  if (call.realtime && !call.answered) {
+    watchThread(call.botId);
+    emit();
+    const realtimeCallId = callId;
+    realtime = startRealtimeCallSession({
+      botId: call.botId,
+      callId: realtimeCallId,
+      state: () => (callId === realtimeCallId ? state : null),
+      set,
+      thread: () => thread,
+      reload: () => feed?.load(),
+      trackSend: (request) => callSends.track(realtimeCallId, request),
+      runWorking,
+    });
+    return;
+  }
   unsubSpeech = speaker.subscribe((speech) => {
     if (!state || state.phase === "ringing") return;
     if (openingPending && speech.status === "idle") openingPending = false;
@@ -319,6 +345,8 @@ function dropCall(): void {
   approvalRunId = null;
   awaitedRunId = null;
   finishedRunIds.clear();
+  realtime?.stop();
+  realtime = null;
   unsubSpeech?.();
   unsubDictation?.();
   unsubSpeech = null;
@@ -431,6 +459,10 @@ export function toggleMute(): void {
   if (!state) return;
   const muted = !state.muted;
   set({ muted });
+  if (realtime) {
+    realtime.setMuted(muted);
+    return;
+  }
   if (muted) {
     pendingTranscript = undefined;
     dictation.stop("cancel");
@@ -517,8 +549,13 @@ function watchThread(botId: string) {
       // work lands in the thread as chat, which the caller is no longer listening to.
       if (event.type !== "thread.call.ended" || event.payload.callId !== callId) return;
       if (botEndedCall) return;
-      hangUpAfterReply = true;
       botEndedCall = true;
+      // The realtime model already said goodbye in its own voice; the server closed the call.
+      if (realtime) {
+        endCall();
+        return;
+      }
+      hangUpAfterReply = true;
       if (hangUpTimer) clearTimeout(hangUpTimer);
       hangUpTimer = setTimeout(endCall, CALL_FAREWELL_TIMEOUT_MS);
       speakFarewell(event.payload);
@@ -755,6 +792,10 @@ function watchInterim(text: string) {
  * card's phase indicator is the only feedback, so nothing talks over the caller.
  */
 function reactToThread() {
+  if (realtime) {
+    realtime.react();
+    return;
+  }
   // Nothing is spoken before the call picks up, or over the bot's opening.
   if (!state || state.phase === "ringing" || openingPending) return;
   // The bot already said goodbye: neither its marker nor the work it files after it is spoken.
