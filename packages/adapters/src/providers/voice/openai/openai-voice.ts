@@ -162,7 +162,7 @@ export const openaiVoice: VoiceProviderDefinition = {
     name: "OpenAI",
     description: "Simple TTS plus Whisper-class transcription. Reuse an OpenAI key.",
     transcribe: true,
-    realtime: true,
+    realtime: { defaultModel: openAiRealtime.defaultModel },
   },
   realtime: openAiRealtime,
   create: () => new OpenAIVoiceProvider(),

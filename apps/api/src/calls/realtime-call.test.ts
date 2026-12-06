@@ -2,6 +2,30 @@ import type { Actor } from "@rakazo/contracts";
 import { createLogger, createTestSink, installLogger } from "@rakazo/logging";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+const db = vi.hoisted(() => ({
+  saveVoicePreference: vi.fn(
+    async (
+      _tx: unknown,
+      _target: unknown,
+      _id: string,
+      data: { realtimeModel: string | null },
+    ) => ({
+      isDefault: true,
+      voiceId: "marin",
+      speechModel: null,
+      realtimeModel: data.realtimeModel,
+    }),
+  ),
+}));
+vi.mock("@rakazo/db", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  lockSpaceSettings: vi.fn(async () => undefined),
+  voicePreferenceTarget: vi.fn(async () => ({ kind: "user" })),
+  saveVoicePreference: db.saveVoicePreference,
+  withTransactionRetry: (run: () => unknown) => run(),
+}));
+
 import {
   MAX_METRICS_PER_MINUTE,
   metricsAllowed,
@@ -10,7 +34,7 @@ import {
   updateVoiceRealtimeModel,
 } from "./realtime-call.js";
 import type { VoiceDeps } from "./voice.js";
-import { mountVoiceHttpRoutes, toVoiceStatus } from "./voice.js";
+import { effectiveVoiceStatus, mountVoiceHttpRoutes, toVoiceStatus } from "./voice.js";
 
 const actor = { userId: "user-1", spaceId: "space-1" } as Actor;
 const KEY = "sk-test-realtime-secret-0123456789";
@@ -209,5 +233,53 @@ describe("realtime model setting", () => {
     expect(
       toVoiceStatus({ provider: "openai", voiceId: "marin", realtimeModel: "" }),
     ).not.toHaveProperty("realtime");
+  });
+
+  it("saves the provider's default model when turned on blank, and none when turned off", async () => {
+    const tx = {
+      userVoiceCredential: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: "cred-1",
+          userId: actor.userId,
+          provider: "openai",
+          secretId: "secret-1",
+          createdAt: new Date(0),
+          updatedAt: new Date(0),
+        }),
+      },
+    };
+    const voiceDeps = {
+      prisma: { $transaction: vi.fn(async (run: (client: typeof tx) => unknown) => run(tx)) },
+      secrets: {},
+    } as unknown as VoiceDeps;
+
+    const on = await updateVoiceRealtimeModel(voiceDeps, actor, {
+      provider: "openai",
+      realtimeModel: "",
+    });
+    expect(db.saveVoicePreference).toHaveBeenLastCalledWith(tx, expect.anything(), "cred-1", {
+      realtimeModel: "gpt-realtime",
+    });
+    expect(on.realtimeModel).toBe("gpt-realtime");
+
+    const off = await updateVoiceRealtimeModel(voiceDeps, actor, {
+      provider: "openai",
+      realtimeModel: null,
+    });
+    expect(db.saveVoicePreference).toHaveBeenLastCalledWith(tx, expect.anything(), "cred-1", {
+      realtimeModel: null,
+    });
+    expect(off.realtimeModel).toBe("");
+  });
+
+  it("tells calls the stored realtime model, so they start realtime", async () => {
+    await expect(effectiveVoiceStatus(deps(), actor)).resolves.toMatchObject({
+      ready: true,
+      realtime: true,
+      realtimeModel: "gpt-realtime",
+    });
+    await expect(
+      effectiveVoiceStatus(deps({ realtimeModel: null }), actor),
+    ).resolves.not.toHaveProperty("realtime");
   });
 });

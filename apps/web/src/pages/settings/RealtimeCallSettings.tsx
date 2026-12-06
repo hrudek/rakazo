@@ -7,7 +7,8 @@ import { useSave, useSpaceQueries } from "../../lib/query/query";
 
 /**
  * Turns realtime calls on or off for a connection whose provider has them, and picks the model.
- * Blank saves the provider's default model.
+ * Turning them on picks the provider's default model. Typing a model while they are off turns
+ * them on with it; clearing the field while they are on goes back to the default.
  */
 export function RealtimeCallSettings({
   entry,
@@ -38,8 +39,11 @@ export function RealtimeCallSettings({
     failed: t`Could not save realtime calls`,
   });
   if (!entry?.realtime || !credential) return null;
-  const change = (next: string | null) => {
-    if (next === null || next.trim() !== model) save.run(next);
+  const { defaultModel } = entry.realtime;
+  const commit = (typed: string) => {
+    const next = typed.trim() || (model ? defaultModel : "");
+    if (next && next !== model) save.run(next);
+    else setDraft(null);
   };
 
   return (
@@ -49,34 +53,33 @@ export function RealtimeCallSettings({
         description={t`Talk without pauses and interrupt the bot anytime.`}
         checked={model !== ""}
         disabled={save.pending}
-        onCheckedChange={(checked) => change(checked ? "" : null)}
+        onCheckedChange={(checked) => save.run(checked ? defaultModel : null)}
       />
-      {model ? (
-        <SettingsRow
-          label={t`Realtime model`}
-          labelFor={modelId}
-          control={
-            <Input
-              id={modelId}
-              className="w-56"
-              value={draft ?? model}
-              maxLength={64}
-              autoComplete="off"
-              spellCheck={false}
-              disabled={save.pending}
-              onChange={(event) => setDraft(event.target.value)}
-              onBlur={() => {
-                if (draft !== null) change(draft);
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
-                event.preventDefault();
-                event.currentTarget.blur();
-              }}
-            />
-          }
-        />
-      ) : null}
+      <SettingsRow
+        label={t`Realtime model`}
+        labelFor={modelId}
+        control={
+          <Input
+            id={modelId}
+            className="w-56"
+            value={draft ?? model}
+            placeholder={defaultModel}
+            maxLength={64}
+            autoComplete="off"
+            spellCheck={false}
+            disabled={save.pending}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={() => {
+              if (draft !== null) commit(draft);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              event.currentTarget.blur();
+            }}
+          />
+        }
+      />
     </>
   );
 }

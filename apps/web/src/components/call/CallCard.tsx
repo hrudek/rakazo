@@ -127,6 +127,15 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
             {!ringing ? <span>{callClock(elapsed)}</span> : null}
             <span aria-live="polite">{ringing ? t`Calling…` : activity}</span>
           </span>
+          <span
+            data-testid="call-mode"
+            className="flex items-center gap-1.5 text-caption text-muted-foreground"
+          >
+            <span>{call.realtimeModel ? t`Realtime` : t`Classic`}</span>
+            {call.realtimeModel ? (
+              <span className="rounded bg-muted px-1.5 font-mono">{call.realtimeModel}</span>
+            ) : null}
+          </span>
           {call.tasks > 0 ? (
             <span
               data-testid="call-tasks"

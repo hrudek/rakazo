@@ -64,6 +64,8 @@ export interface CallState {
   exchanges: CallExchange[];
   /** Requests a realtime call handed to the bot that are still running. */
   tasks: number;
+  /** The realtime model the call runs on; null for a turn-by-turn call. */
+  realtimeModel: string | null;
 }
 
 /**
@@ -178,8 +180,8 @@ export function startCall(call: {
   autoLanguage?: boolean;
   /** The bot called and the user picked up: no ringing, and the bot speaks first. */
   answered?: { callId: string; opening: string };
-  /** Run the call speech to speech on the voice connection's realtime model. */
-  realtime?: boolean;
+  /** Run the call speech to speech on this realtime model of the voice connection. */
+  realtimeModel?: string;
 }): void {
   if (leaving) return;
   endCall();
@@ -211,9 +213,10 @@ export function startCall(call: {
     heard: "",
     exchanges: [],
     tasks: 0,
+    // A call the bot placed opens with its written greeting, which only the turn-by-turn call says.
+    realtimeModel: (!call.answered && call.realtimeModel) || null,
   };
-  // A call the bot placed opens with its written greeting, which only the turn-by-turn call says.
-  if (call.realtime && !call.answered) {
+  if (state.realtimeModel) {
     watchThread(call.botId);
     emit();
     const realtimeCallId = callId;

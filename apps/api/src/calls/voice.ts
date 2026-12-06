@@ -17,7 +17,7 @@ import {
   VoiceProviderUnavailableError,
   voiceCatalogEntry,
 } from "@rakazo/adapters";
-import type { Actor, SettingsScope, VoiceCredential, VoiceStatus } from "@rakazo/contracts";
+import type { Actor, SettingsScope, VoiceCredential } from "@rakazo/contracts";
 import {
   AI_CONSENT_REQUIRED,
   ConnectionSetupError,
@@ -62,6 +62,9 @@ import { voiceHttpError } from "../voice/http-errors.js";
 import { TRANSCRIBE, withSpeechCost } from "../voice/operator-cost.js";
 import type { SpeechSummarizer } from "./speech-summary.js";
 import { voiceLinkOf } from "./voice-model-connection.js";
+import { toVoiceStatus } from "./voice-status.js";
+
+export { toVoiceStatus };
 
 export interface VoiceDeps {
   prisma: PrismaClient;
@@ -105,19 +108,6 @@ export function voiceContext(
 
 export function catalogEntry(provider: string) {
   return voiceCatalogEntry(provider);
-}
-
-type VoiceStatusRow = { provider: string; voiceId: string; realtimeModel?: string | null };
-export function toVoiceStatus(cred: VoiceStatusRow | null): VoiceStatus {
-  const entry = cred ? catalogEntry(cred.provider) : undefined;
-  return {
-    configured: Boolean(cred),
-    ready: Boolean(cred?.voiceId),
-    transcribe: Boolean(entry?.transcribe && cred),
-    provider: cred?.provider ?? null,
-    voiceId: cred?.voiceId ?? "",
-    ...(entry?.realtime && cred?.realtimeModel ? { realtime: true } : {}),
-  };
 }
 
 export function toVoiceCredential(row: {
