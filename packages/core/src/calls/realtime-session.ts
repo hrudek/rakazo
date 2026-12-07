@@ -23,7 +23,7 @@ export interface RealtimeCall {
   answerTool(callId: string, output: string): void;
   /** Tells the model something new once nobody is talking, then lets it speak. */
   inform(text: string): void;
-  /** A handoff the call model asked for: `started`, or the short code of why it did not. */
+  /** A handoff the call model asked for: `started`, `delivered`, or the short code of why it did not start. */
   bridgeStarted(code: string): void;
   /** A handoff came back after `ms`: `result` or `failed` end it, `approval` waits on screen. */
   bridgeFinished(ms: number, code: string): void;
