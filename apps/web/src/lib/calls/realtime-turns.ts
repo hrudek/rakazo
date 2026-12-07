@@ -23,7 +23,6 @@ export function createRealtimeTurns(io: RealtimeTurnsIo) {
   let responseActive = false;
   let playing = false;
   let awaitingReply = false;
-  /** A function was answered mid-reply: the model speaks about it once that reply ends. */
   let replyAfterResponse = false;
   let replyTimer: ReturnType<typeof setTimeout> | null = null;
   let turnStartedAt: number | null = null;

@@ -45,7 +45,6 @@ const loginUse = {
 const tookMessages = (nonces: string[] = []) =>
   vi.fn(async () => nonces.map((clientNonce) => ({ clientNonce })));
 
-/** origin-0, origin-1, …: each run's source nonce and the run it came from in turn. */
 const delegationChain = (nonces: (string | null)[] = []) =>
   vi.fn(async ({ where }: { where: { id: string } }) => {
     const level = Number(where.id.replace("origin-", ""));
@@ -60,9 +59,7 @@ function gate(options: {
   trigger?: string;
   tool?: string;
   callClientNonce?: string;
-  /** Client nonces of messages the run took after it started: steering or card answers. */
   took?: string[];
-  /** Runs this one was delegated from, nearest first, by their source message's nonce. */
   delegatedFrom?: (string | null)[];
   auto?: boolean;
   neverAsk?: boolean;
