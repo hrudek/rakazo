@@ -8,6 +8,7 @@
       "distribution": "internal",
       "environment": "preview",
       "channel": "preview",
+      "env": { "RAKAZO_APP_NAME": "Rakazo Test" },
       "node": "24.22.2",
       "pnpm": "12.18.0",
       "ios": {

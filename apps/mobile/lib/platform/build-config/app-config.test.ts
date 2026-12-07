@@ -9,6 +9,7 @@ beforeEach(() => {
   vi.stubEnv("RAKAZO_APPLE_TEAM_ID", undefined);
   vi.stubEnv("RAKAZO_EXPO_PROJECT_ID", undefined);
   vi.stubEnv("RAKAZO_EXPO_OWNER", undefined);
+  vi.stubEnv("RAKAZO_APP_NAME", undefined);
 });
 
 afterEach(() => {
@@ -55,6 +56,22 @@ describe("mobile app config", () => {
 
     expect(appConfig(context(existing))).toBe(existing);
     expect(appConfig(context(config))).toBe(config);
+  });
+
+  it("names a test build on the home screen without renaming the project", () => {
+    vi.stubEnv("EAS_BUILD_PROFILE", "preview");
+    vi.stubEnv("EXPO_PUBLIC_API_URL", undefined);
+    vi.stubEnv("RAKAZO_APP_NAME", " Rakazo Test ");
+
+    const result = appConfig(context(config));
+    expect(result.name).toBe("Example");
+    expect(result.ios).toEqual({
+      ...config.ios,
+      infoPlist: { CFBundleDisplayName: "Rakazo Test" },
+    });
+
+    vi.stubEnv("RAKAZO_APP_NAME", "x".repeat(31));
+    expect(() => appConfig(context(config))).toThrow("RAKAZO_APP_NAME");
   });
 
   it("adds Android config when none exists", () => {

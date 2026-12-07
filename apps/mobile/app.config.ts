@@ -99,6 +99,16 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     }
   }
 
+  // Only the display name: `name` would also rename the Xcode project and its extension targets.
+  const appName = env("RAKAZO_APP_NAME");
+  if (appName) {
+    if (appName.length > 30) throw new Error("RAKAZO_APP_NAME must be at most 30 characters.");
+    result = {
+      ...result,
+      ios: { ...result.ios, infoPlist: { ...result.ios?.infoPlist, CFBundleDisplayName: appName } },
+    };
+  }
+
   const rpId = passkeyRpId(process.env.EXPO_PUBLIC_API_URL);
   if (rpId) {
     // Native passkeys only work for domains the binary is associated with, so the app reads the
