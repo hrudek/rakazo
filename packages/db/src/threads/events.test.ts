@@ -6232,4 +6232,38 @@ describe("answerRunInput: a realtime call's handoff", () => {
       reached: 0,
     });
   });
+
+  it.each(["allow", "deny"])(
+    "takes the caller's own %s tap on a handoff run's approval",
+    async (decision) => {
+      const tx = {
+        $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
+        run: {
+          findFirst: vi.fn().mockResolvedValue({ botId: "bot-1", userId: "user-1", taskId: "t" }),
+          updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        },
+        message: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: "message-1",
+            blocks: [card({ approvalEffectId: "effect-1" })],
+          }),
+        },
+        externalEffect: { findFirst: vi.fn().mockResolvedValue(null) },
+      };
+      const prisma = {
+        $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+      } as unknown as PrismaClient;
+      await answerRunInput(prisma, {
+        spaceId: "space-1",
+        threadId: "thread-1",
+        runId: "run-1",
+        messageId: "message-1",
+        answeredByUserId: "user-1",
+        answer: decision,
+      }).catch(() => undefined);
+      expect(tx.externalEffect.findFirst).toHaveBeenCalledWith({
+        where: { id: "effect-1", spaceId: "space-1", runId: "run-1", status: "intended" },
+      });
+    },
+  );
 });
