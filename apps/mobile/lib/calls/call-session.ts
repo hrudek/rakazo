@@ -120,7 +120,6 @@ const callSends = createCallSendTracker();
 const hangUps = new Set<Promise<void>>();
 /** The run this call's last turn started: replies to anything else are not spoken. */
 let callRunId: string | null = null;
-/** The realtime model's side of a realtime call; null on a turn-by-turn call. */
 let realtime: MobileRealtimeSession | null = null;
 let deps: CallDeps = ownDeps();
 let turn: AbortController | null = null;
@@ -700,7 +699,6 @@ function blockForConsent(error: AiConsentBlocked): void {
 }
 
 function onReply(messageId: string, text: string, runId?: string): void {
-  // The realtime model speaks for itself; results reach it through the handoff.
   if (realtime) return;
   // Work the bot files after hanging up belongs in the thread, not in the caller's ear.
   if (!state || switching || botEndedCall || messageId === spokenMessageId) return;
@@ -910,7 +908,6 @@ function endTurn(): void {
 /** The bot hung up: speak the goodbye it wrote, then end — the rest lands in the thread. */
 function onCallEnded(ended: CallEnded): void {
   if (!state || switching || ended.callId !== callId || botEndedCall) return;
-  // The realtime model already said goodbye in its own voice; the server closed the call.
   if (realtime) {
     botEndedCall = true;
     endCall();

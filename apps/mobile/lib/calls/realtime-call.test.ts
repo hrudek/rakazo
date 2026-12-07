@@ -96,7 +96,6 @@ it("stops and releases a microphone granted after the caller hung up", async () 
   expect(mic.track.stop).toHaveBeenCalled();
   expect(mic.stream.release).toHaveBeenCalled();
   expect(fake.peers[0]!.addTrack).not.toHaveBeenCalled();
-  // The hang-up resets the audio once the voice-chat mode has landed.
   await vi.waitFor(() => expect(fake.setCallAudio).toHaveBeenCalledWith(false));
 });
 

@@ -63,7 +63,6 @@ it("stops a microphone granted after the caller hung up", async () => {
   });
   const result = expect(call).rejects.toThrow();
 
-  // The caller hangs up while the browser still asks for the microphone.
   controller.abort();
   expect(FakePeerConnection.last.close).toHaveBeenCalled();
   granted.resolve(stream);

@@ -36,7 +36,6 @@ export interface RealtimeCallSession {
 export function startRealtimeCallSession(host: RealtimeCallHost): RealtimeCallSession {
   const controller = new AbortController();
   let call: RealtimeCall | null = null;
-  /** Where each reply the bot speaks sits in the transcript. */
   const botLines = new Map<string, number>();
   const live = () => !controller.signal.aborted && host.state() !== null;
   const { botId } = host;

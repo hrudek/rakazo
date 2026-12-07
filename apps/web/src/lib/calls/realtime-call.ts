@@ -9,7 +9,6 @@ import { bestEffort } from "@rakazo/logging/best-effort";
 import { selectedSpaceId, withSpaceHeaders } from "../query/rpc.js";
 import { voiceAccountErrorText } from "../query/user-error.js";
 
-/** Posts one latency measurement; never the transcript, audio or any secret. */
 function reportRealtimeMetric(metric: RealtimeMetric, final = false) {
   const body = JSON.stringify(metric);
   const url = "/api/voice/realtime/metrics";
@@ -79,7 +78,6 @@ export async function connectRealtimeCall(options: {
     metric: reportRealtimeMetric,
     now: () => performance.now(),
   });
-  // Minted while the microphone opens; settled now so a refused microphone leaves no rejection.
   const sessionRequest = openSession(options.botId, options.language, signal).then(
     (grant) => {
       session.minted(grant.model);
@@ -89,7 +87,6 @@ export async function connectRealtimeCall(options: {
   );
   let mic: MediaStream | null = null;
   const close = () => {
-    // Every close stops the microphone: one granted after a hang-up arrives after the first close.
     for (const track of mic?.getTracks() ?? []) track.stop();
     if (!session.close()) return;
     channel.close();

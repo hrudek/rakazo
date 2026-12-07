@@ -103,11 +103,9 @@ describe("a realtime call on the phone", () => {
     expect(getSnapshot()).toMatchObject({ realtimeModel: "gpt-realtime", tasks: 0 });
     expect(realtime.hosts).toHaveLength(1);
     expect(realtime.hosts[0]).toMatchObject({ botId: "bot-1", callId });
-    // No cue, greeting or dictation: the realtime model greets and listens itself.
     expect(fake.deps.cue).not.toHaveBeenCalled();
     expect(fake.deps.dictate).not.toHaveBeenCalled();
 
-    // The handoff sends through the call's own deps, with the bot's id.
     await realtime.hosts[0]!.deps().send("bot-1", "Check my calendar", "call:x:handoff-1");
     expect(fake.deps.send).toHaveBeenCalledWith("bot-1", "Check my calendar", "call:x:handoff-1");
 
@@ -131,7 +129,6 @@ describe("a realtime call on the phone", () => {
     expect(fake.deps.speak).not.toHaveBeenCalled();
     expect(realtime.stop).toHaveBeenCalled();
     expect(getSnapshot()).toBeNull();
-    // The bot already closed the call on the server.
     expect(fake.deps.endCall).not.toHaveBeenCalled();
   });
 

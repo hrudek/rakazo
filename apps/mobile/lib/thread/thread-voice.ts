@@ -242,7 +242,6 @@ export function useThreadVoiceCall({
         }),
         loadCallCallerName(() => rpc("me")),
         loadCallGreetingEnabled().catch(() => true),
-        // A realtime call runs on the provider whatever the device could do itself.
         loadVoiceStatus().then(realtimeCallModel, () => undefined),
       ]);
       if (!stillHere()) return;
@@ -287,7 +286,6 @@ export function useThreadVoiceCall({
         botAvatarSet: mentionBots.find((bot) => bot.id === targetBotId)?.avatarSet,
         transcribe: "transcribe" in plan ? plan.transcribe : false,
         autoLanguage,
-        // The realtime model greets in its own voice.
         greeting:
           greet && !realtimeModel ? callGreeting(botName, callerName, switchedHere) : undefined,
         realtimeModel,

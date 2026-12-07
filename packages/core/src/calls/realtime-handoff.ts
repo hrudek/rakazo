@@ -54,9 +54,7 @@ export interface RealtimeHandoffHost {
  * result once the run finishes. The server forces approval in every run a handoff reaches.
  */
 export function createRealtimeHandoff(host: RealtimeHandoffHost) {
-  /** Runs this call handed work to, with when each was handed over. */
   const runs = new Map<string, number>();
-  /** Approval cards the call already told the caller about. */
   const approvals = new Set<string>();
 
   async function handOff(tool: { callId: string; name: string; arguments: string }) {
@@ -127,7 +125,6 @@ export function createRealtimeHandoff(host: RealtimeHandoffHost) {
     }
   }
 
-  /** The thread changed: say each finished handoff's result, or that it waits on screen. */
   function react() {
     const call = host.call();
     if (!call || !host.live() || !runs.size) return;

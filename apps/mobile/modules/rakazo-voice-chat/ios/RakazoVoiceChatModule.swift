@@ -29,8 +29,7 @@ public class RakazoVoiceChatModule: Module {
       self.observer = nil
     }
 
-    /// Audio for a realtime call: voice processing for talking over each other without echo, on the
-    /// speaker unless a headset is connected.
+    /// `.voiceChat` turns on the system's echo cancellation, so caller and bot can talk over each other.
     AsyncFunction("startRealtimeCallAudio") {
       var options: AVAudioSession.CategoryOptions = [.defaultToSpeaker]
 #if compiler(>=6.2)

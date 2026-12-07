@@ -27,7 +27,6 @@ export function RealtimeCallSettings({
 }) {
   const { t } = useLingui();
   const styles = useThemedStyles(createVoiceStyles);
-  // What this control saved last; the screen's copy of the connection updates on its next load.
   const [saved, setSaved] = useState<{ id: string; model: string } | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const saving = useSave({

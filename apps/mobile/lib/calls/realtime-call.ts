@@ -13,7 +13,6 @@ import { errorText, voiceAccountErrorText } from "../api/user-error";
 import { ensureVoiceConsent, setCallAudio } from "../voice/voice";
 import { ExpectedTurnFailure, microphonePermission } from "../voice/voice-clip";
 
-/** A minted session's reply stays tiny; anything larger is not one. */
 const MAX_SESSION_RESPONSE_BYTES = 16 * 1024;
 
 function apiRequest(context: ApiRequestContext, path: string, body: object, signal?: AbortSignal) {
@@ -74,7 +73,6 @@ export async function connectMobileRealtimeCall(options: {
   signal.throwIfAborted();
 
   const metric = (line: RealtimeMetric) => {
-    // Posted after the call's own requests; a hang-up need not wait for it.
     void bestEffort(
       "report a realtime call metric",
       apiRequest(requestContext, "/api/voice/realtime/metrics", line),
@@ -109,7 +107,6 @@ export async function connectMobileRealtimeCall(options: {
   let mic: LocalStream | null = null;
   let audioStarted: Promise<void> | undefined;
   const close = () => {
-    // Every close stops the microphone: one granted after a hang-up arrives after the first close.
     const stream = mic;
     mic = null;
     for (const track of stream?.getTracks() ?? []) track.stop();
@@ -118,7 +115,6 @@ export async function connectMobileRealtimeCall(options: {
     channel.close();
     pc.close();
     if (signal.aborted && audioStarted) {
-      // The call's own hang-up may have reset the audio before the voice-chat mode landed.
       void bestEffort(
         "release realtime call audio",
         audioStarted.then(() => setCallAudio(false)),
