@@ -210,6 +210,16 @@ describe("realtime call metrics", () => {
       }),
     ).toEqual({ kind: "bridge", bridgeMs: 2401 });
   });
+
+  it("logs when a call hands work to the bot, and how many it handed over", () => {
+    expect(realtimeCallMetric({ kind: "bridge_start", code: "approve_on_screen" })).toEqual({
+      kind: "bridge_start",
+      code: "approve_on_screen",
+    });
+    expect(
+      realtimeCallMetric({ kind: "call_end", turns: 3, bridgesStarted: 2, bridges: 1 }),
+    ).toEqual({ kind: "call_end", turns: 3, bridgesStarted: 2, bridges: 1 });
+  });
 });
 
 describe("realtime model setting", () => {

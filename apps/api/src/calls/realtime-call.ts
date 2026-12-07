@@ -94,9 +94,18 @@ const METRIC_FIELDS = [
   "durationSeconds",
   "turns",
   "bargeIns",
+  "bridgesStarted",
   "bridges",
 ] as const;
-const METRIC_KINDS = new Set(["connect", "turn", "barge_in", "bridge", "call_end", "error"]);
+const METRIC_KINDS = new Set([
+  "connect",
+  "turn",
+  "barge_in",
+  "bridge_start",
+  "bridge",
+  "call_end",
+  "error",
+]);
 const MAX_METRIC = 24 * 60 * 60 * 1000;
 
 /**

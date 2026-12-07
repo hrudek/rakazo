@@ -5,6 +5,7 @@ import {
   checkRealtimeBridgeRequest,
   isApprovalAskBlock,
   isSecretAskBlock,
+  parseRealtimeBridgeArguments,
   REALTIME_BRIDGE_TOOL,
   realtimeBridgeText,
   realtimeHandoffClientNonce,
@@ -63,28 +64,27 @@ export function startRealtimeCallSession(host: RealtimeCallHost): RealtimeCallSe
     if (!state || !call) return;
     if (tool.name !== REALTIME_BRIDGE_TOOL) {
       call.answerTool(tool.callId, realtimeBridgeText.refused("invalid"));
+      call.bridgeStarted("invalid");
       return;
     }
-    let args: unknown = null;
-    try {
-      args = JSON.parse(tool.arguments);
-    } catch {
-      // Refused below as incomplete.
-    }
-    const request = checkRealtimeBridgeRequest(args);
+    const request = checkRealtimeBridgeRequest(parseRealtimeBridgeArguments(tool.arguments));
     if (!request.ok) {
       call.answerTool(tool.callId, realtimeBridgeText.refused(request.reason));
+      call.bridgeStarted(request.reason);
       return;
     }
     const turn = callTurn(host.thread(), request.task);
     if (turn.kind === "enter_code" || turn.kind === "approve_on_screen") {
-      call.answerTool(tool.callId, realtimeBridgeText.busy);
+      call.answerTool(tool.callId, realtimeBridgeText.busy(state.botName));
+      call.bridgeStarted(turn.kind);
+      if (turn.kind === "approve_on_screen")
+        host.set({ caption: t`Approve or deny it on screen.` });
       return;
     }
-    call.answerTool(tool.callId, realtimeBridgeText.started);
     const { botId } = host;
     const startedAt = performance.now();
     let release: () => void = () => undefined;
+    let answered = false;
     try {
       const clientNonce = realtimeHandoffClientNonce(host.callId);
       const sendRequest =
@@ -108,14 +108,27 @@ export function startRealtimeCallSession(host: RealtimeCallHost): RealtimeCallSe
           : turn.kind === "answer"
             ? turn.runId
             : host.thread()?.run?.id;
-      if (!runId) throw new Error("No run took the request.");
+      answered = true;
+      if (!runId) {
+        call.answerTool(tool.callId, realtimeBridgeText.delivered(state.botName));
+        call.bridgeStarted("delivered");
+        return;
+      }
+      call.answerTool(tool.callId, realtimeBridgeText.started);
+      call.bridgeStarted("started");
       bridgeRuns.set(runId, startedAt);
       host.set({ tasks: bridgeRuns.size });
       await host.reload();
     } catch (error) {
       if (!live()) return;
       reportClientError(error, "voice.turn", { call: "realtime" });
-      call.inform(realtimeBridgeText.failed(state.botName));
+      if (answered) {
+        call.inform(realtimeBridgeText.failed(state.botName));
+        call.bridgeFinished(performance.now() - startedAt, "failed");
+      } else {
+        call.answerTool(tool.callId, realtimeBridgeText.unreachable(state.botName));
+        call.bridgeStarted("send_failed");
+      }
     } finally {
       release();
     }
@@ -137,11 +150,11 @@ export function startRealtimeCallSession(host: RealtimeCallHost): RealtimeCallSe
         if (!approvals.has(reply.id)) {
           approvals.add(reply.id);
           call.inform(realtimeBridgeText.approval(state.botName, speechFromBlocks(reply.blocks)));
+          call.bridgeFinished(performance.now() - startedAt, "approval");
           host.set({ caption: t`Approve or deny it on screen.` });
         }
         continue;
       }
-      // A question back to the caller is a reply too: their answer goes in as the next request.
       if (!ask && host.runWorking(runId)) continue;
       bridgeRuns.delete(runId);
       const text = reply ? speechFromBlocks(reply.blocks) : "";
@@ -150,7 +163,7 @@ export function startRealtimeCallSession(host: RealtimeCallHost): RealtimeCallSe
           ? realtimeBridgeText.result(state.botName, text)
           : realtimeBridgeText.failed(state.botName),
       );
-      call.bridgeFinished(performance.now() - startedAt);
+      call.bridgeFinished(performance.now() - startedAt, text ? "result" : "failed");
     }
     host.set({ tasks: bridgeRuns.size });
   }

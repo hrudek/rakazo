@@ -5,7 +5,7 @@ import { voiceAccountErrorText } from "../query/user-error.js";
 import { createRealtimeTurns } from "./realtime-turns.js";
 
 /** What the call session hears from a realtime call. */
-interface RealtimeCallHandlers {
+export interface RealtimeCallHandlers {
   connected(): void;
   phase(phase: "listening" | "thinking" | "speaking"): void;
   /** What the caller said, once transcribed. */
@@ -23,8 +23,10 @@ export interface RealtimeCall {
   answerTool(callId: string, output: string): void;
   /** Tells the model something new once nobody is talking, then lets it speak. */
   inform(text: string): void;
-  /** Milliseconds from a handoff to its result, for the call's latency log. */
-  bridgeFinished(ms: number): void;
+  /** A handoff the call model asked for: `started`, or the short code of why it did not. */
+  bridgeStarted(code: string): void;
+  /** A handoff came back after `ms`: `result` or `failed` end it, `approval` waits on screen. */
+  bridgeFinished(ms: number, code: string): void;
   close(): void;
 }
 
@@ -116,7 +118,13 @@ export async function connectRealtimeCall(options: {
   const channel = pc.createDataChannel("oai-events");
   let closed = false;
   const said = new Map<string, string>();
-  const stats = { turns: [] as number[], bargeIns: [] as number[], bridges: 0, model: "" };
+  const stats = {
+    turns: [] as number[],
+    bargeIns: [] as number[],
+    bridgesStarted: 0,
+    bridges: 0,
+    model: "",
+  };
 
   const send = (event: object) => {
     if (channel.readyState === "open") channel.send(JSON.stringify(event));
@@ -135,6 +143,7 @@ export async function connectRealtimeCall(options: {
         durationSeconds: (performance.now() - t0) / 1000,
         turns: stats.turns.length,
         bargeIns: stats.bargeIns.length,
+        bridgesStarted: stats.bridgesStarted,
         bridges: stats.bridges,
         ...(turnMs === undefined ? {} : { turnMs }),
         ...(bargeInMs === undefined ? {} : { bargeInMs }),
@@ -265,9 +274,13 @@ export async function connectRealtimeCall(options: {
     inform: (text) => {
       if (!closed) turns.inform(text);
     },
-    bridgeFinished(ms) {
-      stats.bridges += 1;
-      reportRealtimeMetric({ kind: "bridge", bridgeMs: ms });
+    bridgeStarted(code) {
+      if (code === "started") stats.bridgesStarted += 1;
+      reportRealtimeMetric({ kind: "bridge_start", code });
+    },
+    bridgeFinished(ms, code) {
+      if (code !== "approval") stats.bridges += 1;
+      reportRealtimeMetric({ kind: "bridge", bridgeMs: ms, code });
     },
     close,
   };

@@ -14,6 +14,14 @@ export type RealtimeBridgeRequest =
   | { ok: true; task: string; kind: RealtimeBridgeKind }
   | { ok: false; reason: "invalid" | "delete_refused" | "confirmation_required" };
 
+export function parseRealtimeBridgeArguments(json: string): unknown {
+  try {
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Checks a handoff the call model asked for before the bot runs it. The model can be wrong or
  * steered, so a send or purchase needs the caller's own yes quoted back, and deleting never runs
