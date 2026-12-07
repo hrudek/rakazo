@@ -1,5 +1,6 @@
 import type { MessageBlock } from "@rakazo/contracts";
 import { sliceWellFormed } from "../primitives/utf8.js";
+import { isApprovalAskBlock, isSecretAskBlock } from "../runs/action-approval.js";
 import { speechFromBlocks } from "./speech-text.js";
 
 /** The fields grouping reads; web `ThreadMessage` and mobile `MobileMessage` both satisfy it. */
@@ -88,6 +89,36 @@ export function groupVoiceChats<T extends VoiceChatMessage>(messages: T[]): Thre
     items.push({ kind: "message", message });
   }
   return items;
+}
+
+/**
+ * `groupVoiceChats` for a transcript: a bot message with an approval or secret request leaves
+ * its call card and follows it as a chat message, since only its own card can act on it.
+ */
+export function groupVoiceChatsForDisplay<T extends VoiceChatMessage>(
+  messages: T[],
+): ThreadItem<T>[] {
+  const items: ThreadItem<T>[] = [];
+  for (const item of groupVoiceChats(messages)) {
+    const cards = item.kind === "voiceChat" ? item.messages.filter(needsItsOwnCard) : [];
+    if (item.kind === "message" || !cards.length) {
+      items.push(item);
+      continue;
+    }
+    const spoken = item.messages.filter((message) => !cards.includes(message));
+    if (spoken.length) items.push({ ...item, messages: spoken });
+    for (const message of cards) items.push({ kind: "message", message });
+  }
+  return items;
+}
+
+function needsItsOwnCard(message: VoiceChatMessage): boolean {
+  return (
+    message.role === "bot" &&
+    message.blocks.some(
+      (block) => block.kind === "ask" && (isApprovalAskBlock(block) || isSecretAskBlock(block)),
+    )
+  );
 }
 
 /** Newest bot turn still inside this call's open card. Typed turns and wrap-up sit outside. */

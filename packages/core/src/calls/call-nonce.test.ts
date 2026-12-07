@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newClientId } from "../primitives/client-id.js";
-import { callClientNonce, callIdFromClientNonce, isCallClientNonce } from "./call-nonce.js";
+import {
+  callClientNonce,
+  callIdFromClientNonce,
+  isCallClientNonce,
+  isRealtimeHandoffClientNonce,
+  realtimeHandoffClientNonce,
+} from "./call-nonce.js";
 
 describe("call client nonce", () => {
   afterEach(() => {
@@ -11,6 +17,16 @@ describe("call client nonce", () => {
     const nonce = callClientNonce("call-1");
     expect(isCallClientNonce(nonce)).toBe(true);
     expect(callIdFromClientNonce(nonce)).toBe("call-1");
+  });
+
+  it("marks a realtime handoff as a call message of the same call", () => {
+    const nonce = realtimeHandoffClientNonce("call-1");
+    expect(isCallClientNonce(nonce)).toBe(true);
+    expect(callIdFromClientNonce(nonce)).toBe("call-1");
+    expect(isRealtimeHandoffClientNonce(nonce)).toBe(true);
+    expect(isRealtimeHandoffClientNonce(callClientNonce("call-1"))).toBe(false);
+    expect(isRealtimeHandoffClientNonce("handoff-1")).toBe(false);
+    expect(isRealtimeHandoffClientNonce(null)).toBe(false);
   });
 
   it("stays unique per message within one call", () => {

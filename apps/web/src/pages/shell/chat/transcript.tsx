@@ -12,7 +12,7 @@ import type { ChildBotBlock, FoldedTranscript } from "@rakazo/core";
 import {
   continuedSenderMessageIds,
   expandPeerReplies,
-  groupVoiceChats,
+  groupVoiceChatsForDisplay,
   isPeerReceiptBlocks,
   liveActivityLine,
   liveMessageComposing,
@@ -308,7 +308,7 @@ export const Transcript = memo(function Transcript({
   // A jump needs older rows, and must keep them after it clears its request.
   if (tailOnly && scrollRequest) setTailOnly(false);
   const showTail = tailOnly && !scrollRequest;
-  const items = groupVoiceChats(reactionView.visibleMessages).filter(
+  const items = groupVoiceChatsForDisplay(reactionView.visibleMessages).filter(
     (item) => item.kind === "voiceChat" || shown(item.message),
   );
   const shownItems = showTail ? items.slice(-FIRST_FRAME_ROWS) : items;

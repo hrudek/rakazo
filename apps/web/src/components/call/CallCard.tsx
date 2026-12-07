@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { useNow } from "@rakazo/chat-ui/hooks";
 import { BotAvatar, Button, cn, defaultBotAvatarValue } from "@rakazo/ui-web";
-import { Captions, ChevronDown, Mic, MicOff, PhoneOff, Settings } from "lucide-react";
+import { Captions, ChevronDown, LoaderCircle, Mic, MicOff, PhoneOff, Settings } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import type { CallState } from "../../lib/calls/call-session";
 import {
@@ -127,6 +127,24 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
             {!ringing ? <span>{callClock(elapsed)}</span> : null}
             <span aria-live="polite">{ringing ? t`Calling…` : activity}</span>
           </span>
+          <span
+            data-testid="call-mode"
+            className="flex items-center gap-1.5 text-caption text-muted-foreground"
+          >
+            <span>{call.realtimeModel ? t`Realtime` : t`Classic`}</span>
+            {call.realtimeModel ? (
+              <span className="rounded bg-muted px-1.5 font-mono">{call.realtimeModel}</span>
+            ) : null}
+          </span>
+          {call.tasks > 0 ? (
+            <span
+              data-testid="call-tasks"
+              className="flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-caption text-muted-foreground"
+            >
+              <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
+              {call.tasks === 1 ? t`Working on it` : t`Working on ${call.tasks} requests`}
+            </span>
+          ) : null}
         </div>
         {!ringing ? (
           <div className="flex h-7 items-center gap-[4px]" aria-hidden="true">

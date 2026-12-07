@@ -2,6 +2,7 @@ import type { ThreadMessage } from "@rakazo/contracts";
 import { describe, expect, it } from "vitest";
 import {
   groupVoiceChats,
+  groupVoiceChatsForDisplay,
   latestSpokenCallReply,
   voiceChatDuration,
   voiceChatSummary,
@@ -365,5 +366,49 @@ describe("voiceChatDuration", () => {
     const [group] = groupVoiceChats([start, end]);
 
     expect(group?.kind === "voiceChat" && voiceChatDuration(group)).toBe(83);
+  });
+});
+
+describe("groupVoiceChatsForDisplay", () => {
+  const approval = {
+    kind: "ask" as const,
+    text: "Create a new bot named Sam?",
+    status: "pending" as const,
+    approvalEffectId: "effect-1",
+    actions: [
+      { id: "allow", label: "Allow" },
+      { id: "deny", label: "Deny" },
+    ],
+  };
+
+  it("shows an approval a call's handoff run asked for as its own chat message after the card", () => {
+    const task = message({ role: "user", callId: "call-1", runId: "run-1" });
+    const card = message({ role: "bot", runId: "run-1", blocks: [approval] });
+    const spoken = message({ role: "bot", runId: "run-1" });
+
+    const items = groupVoiceChatsForDisplay([task, card, spoken]);
+
+    expect(items).toEqual([
+      { kind: "voiceChat", key: "call:call-1", callId: "call-1", messages: [task, spoken] },
+      { kind: "message", message: card },
+    ]);
+    expect(latestSpokenCallReply([task, card], "call-1")).toBe(card);
+  });
+
+  it("keeps questions the caller answers by voice inside the call card", () => {
+    const task = message({ role: "user", callId: "call-1", runId: "run-1" });
+    const question = message({
+      role: "bot",
+      runId: "run-1",
+      blocks: [{ kind: "ask", text: "Which day?", status: "pending" }],
+    });
+
+    expect(groupVoiceChatsForDisplay([task, question])).toEqual(groupVoiceChats([task, question]));
+  });
+
+  it("drops a call card that only held the approval", () => {
+    const card = message({ role: "bot", callId: "call-1", runId: "run-1", blocks: [approval] });
+
+    expect(groupVoiceChatsForDisplay([card])).toEqual([{ kind: "message", message: card }]);
   });
 });

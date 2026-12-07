@@ -157,3 +157,15 @@ it("consumes call Escape before underlying document handlers", async () => {
   expect(endCall).toHaveBeenCalledOnce();
   expect(underlyingClose).not.toHaveBeenCalled();
 });
+
+it("says whether the call runs on a realtime model or turn by turn", () => {
+  viewport(1280);
+  render({ realtimeModel: "gpt-realtime", connectedAt: 0 });
+  const mode = () =>
+    [...(document.querySelector('[data-testid="call-mode"]')?.children ?? [])].map(
+      (part) => part.textContent,
+    );
+  expect(mode()).toEqual(["Realtime", "gpt-realtime"]);
+  render({ realtimeModel: null, connectedAt: 0 });
+  expect(mode()).toEqual(["Classic"]);
+});

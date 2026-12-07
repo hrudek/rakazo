@@ -34,6 +34,11 @@ export const VoiceCatalogEntrySchema = z.object({
   speechModels: z.boolean().optional(),
   /** A voice id can be typed, because a model's voices may be missing from its listing. */
   freeformVoice: z.boolean().optional(),
+  /**
+   * Calls can run speech-to-speech on the provider's realtime model instead of turn by turn; turning
+   * them on picks this model.
+   */
+  realtime: z.object({ defaultModel: z.string() }).optional(),
 });
 export type VoiceCatalogEntry = z.infer<typeof VoiceCatalogEntrySchema>;
 
@@ -62,6 +67,8 @@ export const VoiceCredentialSchema = z.object({
   voiceId: z.string(),
   /** Fish speech-model override. Empty uses the deployment default. */
   speechModel: z.string(),
+  /** The realtime model calls use. Empty keeps calls turn by turn (speech to text, bot, speech). */
+  realtimeModel: z.string().default(""),
   transcribe: z.boolean(),
   /** Self-hosted server base URL and model ids (never the key). Empty for hosted providers. */
   endpoint: z.string().default(""),
@@ -79,5 +86,9 @@ export const VoiceStatusSchema = z.object({
   transcribe: z.boolean(),
   provider: z.string().nullable(),
   voiceId: z.string(),
+  /** Calls with the default connection run on its realtime model. */
+  realtime: z.boolean().optional(),
+  /** That realtime model, set with `realtime`. */
+  realtimeModel: z.string().optional(),
 });
 export type VoiceStatus = z.infer<typeof VoiceStatusSchema>;

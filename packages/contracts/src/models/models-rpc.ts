@@ -275,6 +275,15 @@ export const modelsRpc = {
         }),
       )
       .output(VoiceCredentialSchema),
+    /** A model id turns realtime calls on (blank picks the provider's default); null turns them off. */
+    setRealtimeModel: oc
+      .input(
+        settingsScopeInput.extend({
+          provider: z.string().min(1),
+          realtimeModel: z.string().max(64).nullable(),
+        }),
+      )
+      .output(VoiceCredentialSchema),
     voices: oc
       .input(
         settingsScopeInput.extend({

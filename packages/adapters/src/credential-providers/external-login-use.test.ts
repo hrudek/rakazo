@@ -235,6 +235,7 @@ async function world(options: WorldOptions = {}) {
     deps: {
       prisma: {
         ...db.prisma,
+        message: { findMany: async () => [] },
         taughtSkill: { findFirst: async () => null },
         computer: { findUnique: async () => null },
         event: {

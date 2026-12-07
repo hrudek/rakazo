@@ -17,7 +17,7 @@ import {
   VoiceProviderUnavailableError,
   voiceCatalogEntry,
 } from "@rakazo/adapters";
-import type { Actor, SettingsScope, VoiceCredential, VoiceStatus } from "@rakazo/contracts";
+import type { Actor, SettingsScope, VoiceCredential } from "@rakazo/contracts";
 import {
   AI_CONSENT_REQUIRED,
   ConnectionSetupError,
@@ -62,6 +62,9 @@ import { voiceHttpError } from "../voice/http-errors.js";
 import { TRANSCRIBE, withSpeechCost } from "../voice/operator-cost.js";
 import type { SpeechSummarizer } from "./speech-summary.js";
 import { voiceLinkOf } from "./voice-model-connection.js";
+import { toVoiceStatus } from "./voice-status.js";
+
+export { toVoiceStatus };
 
 export interface VoiceDeps {
   prisma: PrismaClient;
@@ -107,23 +110,13 @@ export function catalogEntry(provider: string) {
   return voiceCatalogEntry(provider);
 }
 
-export function toVoiceStatus(cred: { provider: string; voiceId: string } | null): VoiceStatus {
-  const entry = cred ? catalogEntry(cred.provider) : undefined;
-  return {
-    configured: Boolean(cred),
-    ready: Boolean(cred?.voiceId),
-    transcribe: Boolean(entry?.transcribe && cred),
-    provider: cred?.provider ?? null,
-    voiceId: cred?.voiceId ?? "",
-  };
-}
-
 export function toVoiceCredential(row: {
   id: string;
   provider: string;
   isDefault: boolean;
   voiceId: string;
   speechModel?: string | null;
+  realtimeModel?: string | null;
   server?: ReturnType<typeof openAiCompatibleVoiceServer>;
   /** False when the connection uses the account's model connection instead of a key. */
   hasKey?: boolean;
@@ -139,6 +132,7 @@ export function toVoiceCredential(row: {
     isDefault: row.isDefault,
     voiceId: row.voiceId,
     speechModel: row.speechModel ?? "",
+    realtimeModel: entry?.realtime ? (row.realtimeModel ?? "") : "",
     transcribe: Boolean(entry?.transcribe),
     endpoint: row.server?.endpoint ?? "",
     sttEndpoint: row.server?.sttEndpoint ?? "",
@@ -603,6 +597,7 @@ export async function persistVoiceCredential(
           isDefault: true,
           voiceId: selectedVoiceId,
           speechModel: speechModel ?? "",
+          realtimeModel: previousPreference?.realtimeModel ?? "",
           server,
         };
       },

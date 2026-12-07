@@ -6,6 +6,8 @@ import {
   STEP_SCREENSHOT_MIME_TYPES,
 } from "@rakazo/contracts";
 import {
+  callClientNonce,
+  realtimeHandoffClientNonce,
   TAKEOVER_COMPUTER_DONE_STATE,
   TAKEOVER_COMPUTER_PENDING_STATE,
   TAKEOVER_COMPUTER_SKIPPED_STATE,
@@ -6172,4 +6174,96 @@ it("checks cross-space peer permission inside the message transaction before cre
   ).rejects.toBeInstanceOf(CrossSpaceCommunicationBlockedError);
   expect(tx.task.create).not.toHaveBeenCalled();
   expect(tx.run.create).not.toHaveBeenCalled();
+});
+
+describe("answerRunInput: a realtime call's handoff", () => {
+  const card = (extra: object) => ({
+    kind: "ask",
+    text: "Send this email to Sam?",
+    status: "pending",
+    actions: [
+      { id: "allow", label: "Send" },
+      { id: "deny", label: "Deny" },
+    ],
+    ...extra,
+  });
+
+  it.each([
+    ["an approval", card({ approvalEffectId: "effect-1" }), true],
+    [
+      "an outgoing draft's approval",
+      card({ approvalEffectId: "effect-1", outgoingDraft: {} }),
+      false,
+    ],
+    ["a secret request", { kind: "ask", text: "Code?", status: "pending", input: "secret" }, false],
+  ])("never answers %s card", async (_, block, spokenReaches) => {
+    const answer = async (clientNonce: string) => {
+      const tx = {
+        $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
+        run: {
+          findFirst: vi.fn().mockResolvedValue({ botId: "bot-1", userId: "user-1", taskId: "t" }),
+          updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        },
+        message: { findFirst: vi.fn().mockResolvedValue({ id: "message-1", blocks: [block] }) },
+        externalEffect: { findFirst: vi.fn().mockResolvedValue(null) },
+      };
+      const prisma = {
+        $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+      } as unknown as PrismaClient;
+      const answered = await answerRunInput(prisma, {
+        spaceId: "space-1",
+        threadId: "thread-1",
+        runId: "run-1",
+        messageId: "message-1",
+        answeredByUserId: "user-1",
+        answer: "allow",
+        clientNonce,
+      }).catch(() => false);
+      return {
+        answered,
+        reached:
+          tx.externalEffect.findFirst.mock.calls.length + tx.run.updateMany.mock.calls.length,
+      };
+    };
+
+    if (spokenReaches) expect((await answer(callClientNonce("call-1"))).reached).toBeGreaterThan(0);
+    expect(await answer(realtimeHandoffClientNonce("call-1"))).toEqual({
+      answered: false,
+      reached: 0,
+    });
+  });
+
+  it.each(["allow", "deny"])(
+    "takes the caller's own %s tap on a handoff run's approval",
+    async (decision) => {
+      const tx = {
+        $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
+        run: {
+          findFirst: vi.fn().mockResolvedValue({ botId: "bot-1", userId: "user-1", taskId: "t" }),
+          updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        },
+        message: {
+          findFirst: vi.fn().mockResolvedValue({
+            id: "message-1",
+            blocks: [card({ approvalEffectId: "effect-1" })],
+          }),
+        },
+        externalEffect: { findFirst: vi.fn().mockResolvedValue(null) },
+      };
+      const prisma = {
+        $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+      } as unknown as PrismaClient;
+      await answerRunInput(prisma, {
+        spaceId: "space-1",
+        threadId: "thread-1",
+        runId: "run-1",
+        messageId: "message-1",
+        answeredByUserId: "user-1",
+        answer: decision,
+      }).catch(() => undefined);
+      expect(tx.externalEffect.findFirst).toHaveBeenCalledWith({
+        where: { id: "effect-1", spaceId: "space-1", runId: "run-1", status: "intended" },
+      });
+    },
+  );
 });
