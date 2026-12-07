@@ -55,6 +55,9 @@ describe("mintRealtimeCall", () => {
     });
     expect(body.session.tools.map((tool: { name: string }) => tool.name)).toEqual(["ask_bot"]);
     expect(body.session.instructions).toContain('"Helper"');
+    expect(body.session.tool_choice).toBe("auto");
+    expect(body.session.instructions).toContain("call ask_bot in that same response");
+    expect(body.session.tools[0].description).toContain("nothing happens unless you call this");
     expect(body.session.reasoning).toBeUndefined();
   });
 

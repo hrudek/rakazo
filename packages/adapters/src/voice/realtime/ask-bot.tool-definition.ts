@@ -33,7 +33,7 @@ export function askBotTool(botName: string) {
   return {
     type: "function" as const,
     name: REALTIME_BRIDGE_TOOL,
-    description: `Hand a request to ${botName}, who has the caller's tools, apps and memory. Use it for anything you can't answer from the conversation. It returns {"status":"started"} at once and the result arrives later as a system message, so tell the caller you're on it and keep talking. Never ask it to delete anything. Before a message or purchase, read the exact content back, wait for a clear yes, then call it with confirmed and the caller's words.`,
+    description: `Hand a request to ${botName}, who has the caller's tools, apps and memory. Call it for every task, action or question about the caller's data, apps or the web: you can't do any of that yourself, and nothing happens unless you call this. It returns {"status":"started"} at once and the result arrives later as a system message, so tell the caller you're on it and keep talking. Never ask it to delete anything. Before a message or purchase, read the exact content back, wait for a clear yes, then call it with confirmed and the caller's words.`,
     parameters: z.toJSONSchema(askBotArgs, { io: "input" }),
   };
 }
