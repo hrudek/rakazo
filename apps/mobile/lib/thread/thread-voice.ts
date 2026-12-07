@@ -1,5 +1,6 @@
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import type { VoiceStatus } from "@rakazo/contracts";
 import {
   memberName,
   nextAutoSpeakAction,
@@ -30,6 +31,7 @@ import { loadCallGreetingEnabled } from "../calls/call-sounds";
 import {
   loadCallCallerName,
   probeProviderTranscribe,
+  realtimeCallModel,
   resolveVoiceCallPlan,
 } from "../calls/voice-call-entry";
 import { onShortcutVoiceChat, takeShortcutVoiceChat } from "../calls/voice-chat-intent";
@@ -217,7 +219,11 @@ export function useThreadVoiceCall({
     const targetBotId = botId;
     if (!targetBotId || voiceCallStarting.current) return;
     voiceCallStarting.current = true;
-    const loadVoiceStatus = () => rpc("voice/status");
+    let statusRequest: Promise<VoiceStatus> | undefined;
+    const loadVoiceStatus = () => {
+      statusRequest ??= rpc("voice/status");
+      return statusRequest;
+    };
     const spaceId = selectedSpaceId();
     // A late answer must not act on another chat or a newer sign-in.
     const stillHere = () =>
@@ -227,7 +233,7 @@ export function useThreadVoiceCall({
     try {
       const autoLanguage = await loadCallAutoLanguage();
       if (!stillHere()) return;
-      const [plan, callerName, greet] = await Promise.all([
+      const [plan, callerName, greet, realtimeModel] = await Promise.all([
         resolveVoiceCallPlan({
           autoLanguage,
           loadDeviceVoiceEnabled,
@@ -236,9 +242,10 @@ export function useThreadVoiceCall({
         }),
         loadCallCallerName(() => rpc("me")),
         loadCallGreetingEnabled().catch(() => true),
+        loadVoiceStatus().then(realtimeCallModel, () => undefined),
       ]);
       if (!stillHere()) return;
-      if (plan.kind === "settings") {
+      if (!realtimeModel && plan.kind === "settings") {
         // The call read the selected Space's own voice when it has one, so open that copy.
         const overrides = spaceId
           ? await bestEffort(
@@ -254,7 +261,7 @@ export function useThreadVoiceCall({
         );
         return;
       }
-      if (plan.kind === "dictation") {
+      if (!realtimeModel && plan.kind === "dictation") {
         Alert.alert(
           t`Calls need transcription`,
           autoLanguage
@@ -277,9 +284,11 @@ export function useThreadVoiceCall({
         botName,
         botColor: mentionBots.find((bot) => bot.id === targetBotId)?.color,
         botAvatarSet: mentionBots.find((bot) => bot.id === targetBotId)?.avatarSet,
-        transcribe: plan.transcribe,
+        transcribe: "transcribe" in plan ? plan.transcribe : false,
         autoLanguage,
-        greeting: greet ? callGreeting(botName, callerName, switchedHere) : undefined,
+        greeting:
+          greet && !realtimeModel ? callGreeting(botName, callerName, switchedHere) : undefined,
+        realtimeModel,
         session: setupSession,
         requestContext,
         switchBot: (text) => {
@@ -289,7 +298,7 @@ export function useThreadVoiceCall({
         },
       });
       if (!startedCallId) return;
-      if (plan.kind === "device" && !autoLanguage) {
+      if (plan.kind === "device" && !autoLanguage && !realtimeModel) {
         void probeProviderTranscribe(loadVoiceStatus)
           .then((enabled) => {
             if (enabled) setCallProviderTranscribe(true, startedCallId);

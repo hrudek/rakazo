@@ -1,5 +1,15 @@
 import { displayName } from "@rakazo/core";
-export type VoiceCallStatus = { ready: boolean; transcribe: boolean };
+export type VoiceCallStatus = {
+  ready: boolean;
+  transcribe: boolean;
+  realtime?: boolean;
+  realtimeModel?: string;
+};
+
+/** The realtime model calls run on, when the voice connection has realtime calls on. */
+export function realtimeCallModel(status: VoiceCallStatus): string | undefined {
+  return (status.ready && status.realtime && status.realtimeModel) || undefined;
+}
 
 export type VoiceCallPlan =
   | { kind: "device"; transcribe: boolean }

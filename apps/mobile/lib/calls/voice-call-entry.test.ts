@@ -5,6 +5,7 @@ import type { VoiceCallStatus } from "./voice-call-entry";
 import {
   loadCallCallerName,
   probeProviderTranscribe,
+  realtimeCallModel,
   resolveVoiceCallPlan,
 } from "./voice-call-entry";
 
@@ -227,4 +228,17 @@ describe("loadCallCallerName", () => {
 
 it("does not speak an opaque profile name in a call greeting", async () => {
   await expect(loadCallCallerName(async () => ({ name: "__TestTok1__" }))).resolves.toBeUndefined();
+});
+
+describe("realtimeCallModel", () => {
+  it("is the stored model only when the connection is ready and has realtime calls on", () => {
+    const ready = { ready: true, transcribe: true };
+    expect(realtimeCallModel({ ...ready, realtime: true, realtimeModel: "gpt-realtime" })).toBe(
+      "gpt-realtime",
+    );
+    expect(realtimeCallModel(ready)).toBeUndefined();
+    expect(
+      realtimeCallModel({ ready: false, transcribe: true, realtime: true, realtimeModel: "m" }),
+    ).toBeUndefined();
+  });
 });

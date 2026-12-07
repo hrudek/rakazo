@@ -4,7 +4,7 @@ import {
   answerableAskMessageIds,
   continuedSenderMessageIds,
   dismissableAskMessageIds,
-  groupVoiceChats,
+  groupVoiceChatsForDisplay,
   memberName,
   messageAuthorName,
   otherAuthor,
@@ -127,7 +127,7 @@ export function useThreadRows({
   );
   // Group calls in reading order, then reverse for the inverted list.
   const { liveItems, continuedSenderIds } = useMemo(() => {
-    const items = groupVoiceChats(visibleMessages);
+    const items = groupVoiceChatsForDisplay(visibleMessages);
     const continuedSenderIds = continuedSenderMessageIds(
       items,
       separatorIds,

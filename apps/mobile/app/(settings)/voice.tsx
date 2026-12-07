@@ -27,6 +27,7 @@ import { DisclosureRow } from "../../components/models/model-connection-fields";
 import { VoiceModelConnectionActions } from "../../components/models/voice-model-connection-actions";
 import { NativeActionButton } from "../../components/native/native-action-button";
 import { NativeSwitch } from "../../components/native/native-switch";
+import { RealtimeCallSettings } from "../../components/settings/realtime-call-settings";
 import { LoadFailure } from "../../components/ui/load-failure";
 import { MenuPicker } from "../../components/ui/menu-picker";
 import { errorText } from "../../lib/api/user-error";
@@ -881,6 +882,14 @@ export default function VoiceSettings() {
                 )}
               </>
             ) : null}
+            <RealtimeCallSettings
+              entry={selected}
+              credential={credential}
+              target={target}
+              onSaved={(next) =>
+                setCredentials((all) => all.map((entry) => (entry.id === next.id ? next : entry)))
+              }
+            />
             {voices.length ? (
               <View style={styles.group}>
                 <MenuPicker

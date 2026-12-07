@@ -21,6 +21,7 @@ import {
 } from "@rakazo/core";
 import { useSyncExternalStore } from "react";
 import type { ApiRequestContext } from "../api/api";
+import { captureApiRequestContext } from "../api/api";
 import { configureSessionEndHangUp } from "../api/api-server";
 import type { MobileMessage, MobileSnapshot } from "../api/mobile-types";
 import { currentSessionGeneration, subscribeSessionGeneration } from "../api/session";
@@ -33,6 +34,8 @@ import { ExpectedTurnFailure } from "../voice/voice-clip";
 import { MAX_TURN_FAILURES, productionDeps } from "./call-deps";
 import { autoLanguageNeedsTranscription } from "./call-language-preference";
 import type { CallCue } from "./call-sounds";
+import type { MobileRealtimeSession } from "./realtime-call-session";
+import { startMobileRealtimeCall } from "./realtime-call-session";
 
 export type CallPhase = "listening" | "thinking" | "speaking";
 
@@ -47,6 +50,10 @@ export type CallState = {
   caption: string;
   heard: string;
   exchanges: CallExchange[];
+  /** The realtime model a realtime call runs on; absent on a turn-by-turn call. */
+  realtimeModel?: string;
+  /** Requests a realtime call handed to the bot that are still running. */
+  tasks?: number;
 };
 
 /** What one microphone session reports back: a running guess, then the finished turn. */
@@ -113,6 +120,7 @@ const callSends = createCallSendTracker();
 const hangUps = new Set<Promise<void>>();
 /** The run this call's last turn started: replies to anything else are not spoken. */
 let callRunId: string | null = null;
+let realtime: MobileRealtimeSession | null = null;
 let deps: CallDeps = ownDeps();
 let turn: AbortController | null = null;
 let unwatch: (() => void) | null = null;
@@ -210,6 +218,8 @@ export function startCall(
     /** Spoken as the call connects, before the caller's first turn. */
     greeting?: string;
     answered?: { callId: string };
+    /** Run the call speech to speech on this realtime model; a call the bot placed never does. */
+    realtimeModel?: string;
     requestContext?: ApiRequestContext;
     /** Called with each finished turn; a target means the caller asked for that bot instead. */
     switchBot?: (text: string) => CallSwitch | undefined;
@@ -244,6 +254,9 @@ export function startCall(
     caption: "",
     heard: "",
     exchanges: [],
+    ...(call.realtimeModel && !call.answered
+      ? { realtimeModel: call.realtimeModel, tasks: 0 }
+      : {}),
   };
   // An ended call's watcher can still deliver a buffered snapshot; it must not reach this call.
   const watchedCallId = callId;
@@ -251,6 +264,21 @@ export function startCall(
     if (callId === watchedCallId) onThread(next, nextReply);
   });
   emit();
+  if (state.realtimeModel) {
+    const { requestContext } = call;
+    realtime = startMobileRealtimeCall({
+      botId: call.botId,
+      callId,
+      requestContext: () =>
+        requestContext ? Promise.resolve(requestContext) : captureApiRequestContext(),
+      state: () => (callId === watchedCallId ? state : null),
+      set,
+      thread: () => thread,
+      deps: () => deps,
+      trackSend: (request) => callSends.track(watchedCallId, request),
+    });
+    return callId;
+  }
   void openCall(callId, call.greeting);
   return callId;
 }
@@ -306,6 +334,8 @@ export function endCall(): void {
   }
   turn?.abort();
   turn = null;
+  realtime?.stop();
+  realtime = null;
   if (state) void deps.audio(false).catch(() => undefined);
   unwatch?.();
   unwatch = null;
@@ -374,6 +404,10 @@ export function toggleMute(): void {
   if (!state) return;
   const muted = !state.muted;
   set({ muted, heard: "" });
+  if (realtime) {
+    realtime.setMuted(muted);
+    return;
+  }
   if (muted) {
     pendingTranscript = "";
     turn?.abort();
@@ -665,6 +699,7 @@ function blockForConsent(error: AiConsentBlocked): void {
 }
 
 function onReply(messageId: string, text: string, runId?: string): void {
+  if (realtime) return;
   // Work the bot files after hanging up belongs in the thread, not in the caller's ear.
   if (!state || switching || botEndedCall || messageId === spokenMessageId) return;
   // A reply to something typed into the thread mid-call belongs on screen only.
@@ -733,6 +768,10 @@ function botOwnsTurn(): boolean {
 function onThread(next: MobileSnapshot, nextReply?: MobileMessage): void {
   thread = next;
   if (!state) return;
+  if (realtime) {
+    realtime.react();
+    return;
+  }
   if (pendingCallSecretAsk(next)) {
     pendingTranscript = "";
     // Also when the mic never opened (the thread loaded late): the caller still needs to know.
@@ -869,6 +908,11 @@ function endTurn(): void {
 /** The bot hung up: speak the goodbye it wrote, then end — the rest lands in the thread. */
 function onCallEnded(ended: CallEnded): void {
   if (!state || switching || ended.callId !== callId || botEndedCall) return;
+  if (realtime) {
+    botEndedCall = true;
+    endCall();
+    return;
+  }
   hangUpAfterReply = true;
   botEndedCall = true;
   if (hangUpTimer) clearTimeout(hangUpTimer);
