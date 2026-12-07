@@ -153,3 +153,104 @@ it("tells the model a delivered request will answer in the app when no run shows
   expect(call.bridgeStarted).toHaveBeenCalledWith("delivered");
   expect(call.inform).not.toHaveBeenCalled();
 });
+
+it("waits past an approved card for the run's own result", async () => {
+  const card = (status: string) => ({
+    id: "m-1",
+    role: "bot",
+    runId: "run-1",
+    blocks: [
+      { kind: "text", text: "Turn on the hallway light?" },
+      {
+        kind: "ask",
+        status,
+        approvalEffectId: "effect-1",
+        actions: [
+          { id: "allow", label: "Allow" },
+          { id: "deny", label: "Deny" },
+        ],
+      },
+    ],
+  });
+  let thread = { run: null, messages: [] } as unknown as ThreadSnapshot;
+  let working = false;
+  send.mockResolvedValue({ runId: "run-1" } as never);
+  const { session } = open(
+    () => thread,
+    () => working,
+  );
+  await flush();
+  askBot({ task: "Turn on the hallway light", kind: "task" });
+  await flush();
+
+  thread = {
+    run: { id: "run-1", status: "waiting_input" },
+    messages: [card("pending")],
+  } as unknown as ThreadSnapshot;
+  session.react();
+  expect(call.bridgeFinished).toHaveBeenCalledWith(expect.any(Number), "approval");
+
+  thread = {
+    run: { id: "run-1", status: "waiting_input" },
+    messages: [card("answered")],
+  } as unknown as ThreadSnapshot;
+  session.react();
+  working = true;
+  thread = { ...thread, run: { id: "run-1", status: "queued" } } as unknown as ThreadSnapshot;
+  session.react();
+  expect(call.bridgeFinished).toHaveBeenCalledTimes(1);
+  expect(call.inform).toHaveBeenCalledTimes(1);
+
+  working = false;
+  thread = {
+    run: { id: "run-1", status: "completed" },
+    messages: [
+      card("answered"),
+      {
+        id: "m-2",
+        role: "bot",
+        runId: "run-1",
+        blocks: [{ kind: "text", text: "The hallway light is on." }],
+      },
+    ],
+  } as unknown as ThreadSnapshot;
+  session.react();
+  expect(call.inform).toHaveBeenLastCalledWith(
+    realtimeBridgeText.result("Ada", "The hallway light is on."),
+  );
+  expect(call.bridgeFinished).toHaveBeenLastCalledWith(expect.any(Number), "result");
+});
+
+it("reports a failure when the run stops after its approved card without a reply", async () => {
+  send.mockResolvedValue({ runId: "run-1" } as never);
+  const answered = {
+    id: "m-1",
+    role: "bot",
+    runId: "run-1",
+    blocks: [
+      { kind: "text", text: "Turn on the hallway light?" },
+      {
+        kind: "ask",
+        status: "answered",
+        approvalEffectId: "effect-1",
+        actions: [
+          { id: "allow", label: "Allow" },
+          { id: "deny", label: "Deny" },
+        ],
+      },
+    ],
+  };
+  let thread = { run: null, messages: [] } as unknown as ThreadSnapshot;
+  const { session } = open(() => thread);
+  await flush();
+  askBot({ task: "Turn on the hallway light", kind: "task" });
+  await flush();
+
+  thread = {
+    run: { id: "run-1", status: "failed" },
+    messages: [answered],
+  } as unknown as ThreadSnapshot;
+  session.react();
+  expect(call.inform).toHaveBeenCalledWith(realtimeBridgeText.failed("Ada"));
+  expect(call.bridgeFinished).toHaveBeenCalledWith(expect.any(Number), "failed");
+});

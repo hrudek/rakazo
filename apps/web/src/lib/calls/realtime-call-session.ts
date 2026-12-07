@@ -1,9 +1,11 @@
 import { t } from "@lingui/core/macro";
 import type { ThreadSnapshot } from "@rakazo/contracts";
 import {
+  callRunStatus,
   callTurn,
   checkRealtimeBridgeRequest,
   isApprovalAskBlock,
+  isRunWaitingOnUser,
   isSecretAskBlock,
   parseRealtimeBridgeArguments,
   REALTIME_BRIDGE_TOOL,
@@ -147,9 +149,13 @@ export function startRealtimeCallSession(host: RealtimeCallHost): RealtimeCallSe
         }
         continue;
       }
-      if (!ask && host.runWorking(runId)) continue;
+      const card = reply?.blocks.some(
+        (block) => isApprovalAskBlock(block) || isSecretAskBlock(block),
+      );
+      const waiting = card && isRunWaitingOnUser(callRunStatus(host.thread(), runId));
+      if (!ask && (host.runWorking(runId) || waiting)) continue;
       bridgeRuns.delete(runId);
-      const text = reply ? speechFromBlocks(reply.blocks) : "";
+      const text = reply && !card ? speechFromBlocks(reply.blocks) : "";
       call.inform(
         text
           ? realtimeBridgeText.result(state.botName, text)
