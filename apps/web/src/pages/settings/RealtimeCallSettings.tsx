@@ -22,7 +22,6 @@ export function RealtimeCallSettings({
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const modelId = useId();
-  // What this control saved last; the form's copy of the connection updates only on its refresh.
   const [saved, setSaved] = useState<{ id: string; model: string } | null>(null);
   const model =
     (saved && saved.id === credential?.id ? saved.model : credential?.realtimeModel) ?? "";

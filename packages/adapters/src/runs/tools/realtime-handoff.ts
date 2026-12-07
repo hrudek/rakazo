@@ -10,7 +10,6 @@ export function realtimeHandoffToolAsks(toolName: string): boolean {
   return toolName === "run_subagent" || outsideRunToolRequiresApproval("webhook", toolName);
 }
 
-/** Helpers are one level deep and their results one more; this leaves room and stays bounded. */
 const MAX_DELEGATION_DEPTH = 5;
 
 /**
@@ -24,7 +23,6 @@ export async function runTookRealtimeHandoff(ctx: RunContext): Promise<boolean> 
   let took = isRealtimeHandoffClientNonce(ctx.source.callClientNonce);
   const runIds = [ctx.runId];
   let delegatedFrom = ctx.run.delegatedFromRunId;
-  // A helper, or the run that reads its result, inherits where its work came from.
   while (!took && delegatedFrom && runIds.length <= MAX_DELEGATION_DEPTH) {
     if (runIds.includes(delegatedFrom)) break;
     runIds.push(delegatedFrom);
@@ -36,7 +34,6 @@ export async function runTookRealtimeHandoff(ctx: RunContext): Promise<boolean> 
     delegatedFrom = origin?.delegatedFromRunId ?? null;
   }
   if (!took) {
-    // Answers and direct steering are stored with the run's id; held steering is claimed by it.
     const messages = await ctx.deps.prisma.message.findMany({
       where: {
         clientNonce: { startsWith: "call:", contains: ":handoff-" },

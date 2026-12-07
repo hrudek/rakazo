@@ -6189,7 +6189,6 @@ describe("answerRunInput: a realtime call's handoff", () => {
   });
 
   it.each([
-    // The spoken answer shows the mock reaches the approval itself; the others stop sooner.
     ["an approval", card({ approvalEffectId: "effect-1" }), true],
     [
       "an outgoing draft's approval",

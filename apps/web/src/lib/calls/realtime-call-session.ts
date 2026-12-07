@@ -46,19 +46,11 @@ export interface RealtimeCallSession {
 export function startRealtimeCallSession(host: RealtimeCallHost): RealtimeCallSession {
   const controller = new AbortController();
   let call: RealtimeCall | null = null;
-  /** Runs this call handed work to, with when each was handed over. */
   const bridgeRuns = new Map<string, number>();
-  /** Approval cards the call already told the caller about. */
   const approvals = new Set<string>();
-  /** Where each reply the bot speaks sits in the transcript. */
   const botLines = new Map<string, number>();
   const live = () => !controller.signal.aborted && host.state() !== null;
 
-  /**
-   * Hands what the realtime model asked for to the bot, as a call message in its thread, so the
-   * bot runs it with its own tools, connections and approvals. The model hears "started" at once
-   * and the result once the run finishes.
-   */
   async function handOff(tool: { callId: string; name: string; arguments: string }) {
     const state = host.state();
     if (!state || !call) return;

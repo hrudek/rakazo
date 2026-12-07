@@ -84,7 +84,6 @@ export async function startRealtimeCall(
   };
 }
 
-/** Durations a realtime call measures on the device, in milliseconds unless named otherwise. */
 const METRIC_FIELDS = [
   "connectMs",
   "mintMs",
@@ -170,7 +169,6 @@ const metricWindows = new Map<string, { startedAt: number; count: number }>();
 export function metricsAllowed(userId: string, now = Date.now()): boolean {
   const window = metricWindows.get(userId);
   if (!window || now - window.startedAt >= 60_000) {
-    // Old windows only matter for the minute they cover.
     if (metricWindows.size > 10_000) metricWindows.clear();
     metricWindows.set(userId, { startedAt: now, count: 1 });
     return true;

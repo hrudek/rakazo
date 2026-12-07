@@ -36,7 +36,6 @@ interface Session {
   model: string;
 }
 
-/** Posts one latency measurement; never the transcript, audio or any secret. */
 function reportRealtimeMetric(metric: Record<string, string | number>, final = false) {
   const body = JSON.stringify(metric);
   const url = "/api/voice/realtime/metrics";
@@ -94,7 +93,6 @@ export async function connectRealtimeCall(options: {
 }): Promise<RealtimeCall> {
   const { audio, signal, handlers } = options;
   const t0 = performance.now();
-  // Minted while the microphone opens; settled now so a refused microphone leaves no rejection.
   const sessionRequest = openSession(options.botId, options.language, signal).then(
     (session) => {
       reportRealtimeMetric({
@@ -109,7 +107,6 @@ export async function connectRealtimeCall(options: {
   const mic = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
-  // Hung up while the microphone prompt was open: release it before anything else starts.
   if (signal.aborted) {
     for (const track of mic.getTracks()) track.stop();
     signal.throwIfAborted();

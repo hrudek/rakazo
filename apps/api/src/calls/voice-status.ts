@@ -1,7 +1,6 @@
 import { voiceCatalogEntry } from "@rakazo/adapters";
 import type { VoiceStatus } from "@rakazo/contracts";
 
-/** What a voice connection lets calls do, as the client reads it before calling. */
 type VoiceStatusRow = { provider: string; voiceId: string; realtimeModel?: string | null };
 export function toVoiceStatus(cred: VoiceStatusRow | null): VoiceStatus {
   const entry = cred ? voiceCatalogEntry(cred.provider) : undefined;

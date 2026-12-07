@@ -198,8 +198,6 @@ describe("gateToolCall: a realtime call's handoff", () => {
   ])(
     "asks in %s when a typed run takes a handoff as steering or a card answer",
     async (_, mode) => {
-      // A typed run is working when the call starts, and the call's model sends "email Sam" into
-      // it: the run's source is the typed message, but its actions now ask a person.
       await gate({ tool: "forget_memory", took: [spoken], ...mode });
       expect(await gate({ tool: "forget_memory", took: [spoken, handoff], ...mode })).toBe(
         "asks the user",

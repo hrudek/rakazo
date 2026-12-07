@@ -8,7 +8,6 @@ import type {
 
 const API = "https://api.openai.com/v1";
 const MINT_TIMEOUT_MS = 10_000;
-/** Long enough to answer a ringing call; the secret only opens the connection. */
 const SECRET_TTL_SECONDS = 120;
 const TRANSCRIPTION_MODEL = "gpt-4o-mini-transcribe";
 
@@ -66,7 +65,6 @@ function openAiRealtimeSessionConfig(session: RealtimeCallSession) {
   };
 }
 
-/** The saved voice when the realtime models have it, otherwise the recommended one. */
 function realtimeVoice(voiceId: string | undefined): string {
   return REALTIME_VOICES.find((voice) => voice === voiceId) ?? REALTIME_VOICES[0];
 }

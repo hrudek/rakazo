@@ -13,7 +13,6 @@ export function callClientNonce(callId: string): string {
   return `${CALL_CLIENT_NONCE_PREFIX}${callId}:${newClientId()}`;
 }
 
-/** Marks the message a realtime call hands to the bot, whose run asks before every action. */
 const REALTIME_HANDOFF_MARK = "handoff-";
 
 /** A call message the realtime call model chose to send, not the caller's own words. */

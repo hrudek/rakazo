@@ -142,7 +142,6 @@ const interim = createInterimBargeIn(() => {
   sealStream();
   set({ phase: "listening", caption: "" });
 });
-/** Set when this call runs speech to speech instead of turn by turn. */
 let realtime: RealtimeCallSession | null = null;
 const watchers = new Set<() => void>();
 
@@ -213,7 +212,6 @@ export function startCall(call: {
     heard: "",
     exchanges: [],
     tasks: 0,
-    // A call the bot placed opens with its written greeting, which only the turn-by-turn call says.
     realtimeModel: (!call.answered && call.realtimeModel) || null,
   };
   if (state.realtimeModel) {
@@ -553,7 +551,6 @@ function watchThread(botId: string) {
       if (event.type !== "thread.call.ended" || event.payload.callId !== callId) return;
       if (botEndedCall) return;
       botEndedCall = true;
-      // The realtime model already said goodbye in its own voice; the server closed the call.
       if (realtime) {
         endCall();
         return;

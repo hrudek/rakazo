@@ -5,7 +5,6 @@ export const REALTIME_BRIDGE_TOOL = "ask_bot";
 export const REALTIME_BRIDGE_KINDS = ["question", "task", "message", "purchase", "delete"] as const;
 export type RealtimeBridgeKind = (typeof REALTIME_BRIDGE_KINDS)[number];
 
-/** Kinds that act for the caller outside the call: they run only after the caller said yes. */
 const NEEDS_SPOKEN_YES: ReadonlySet<RealtimeBridgeKind> = new Set(["message", "purchase"]);
 
 export const MAX_REALTIME_BRIDGE_TASK_CHARS = 4000;
